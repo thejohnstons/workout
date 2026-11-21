@@ -249,11 +249,13 @@ document.addEventListener('click', async e => {
   if(d.editcycle){ return editCycleSheet(d.editcycle); }
   if(d.metric){ return metricSheet(d.metric); }
   if(d.starttest){ return startTests(); }
+  if(d.startany){ const [key, day] = d.startany.split('|'); return startAnyWorkout(key, day); }
   if(d.day){ return daySheet(d.day); }
   if(d.cal){ return calendarSheet(d.cal); }
   if(d.week){ return weekSheet(d.week); }
   if(d.exstats){ return exStatsSheet(d.exstats); }
   if(d.allex){ return allExercisesSheet(); }
+  if(d.runmode){ runMode = d.runmode; return render(); }
   if(t.id==='mAdd') return addMetricsSheet();
   if(t.id==='mChoose') return chooseMetricsSheet();
 });
@@ -568,10 +570,54 @@ function programSheet(id){
       <p class="note" style="margin-top:8px">Shown above: week 1. Weeks 2–4 bring different exercises, as set out in the program.</p>
       ${p.nutrition && p.nutrition.protein ? `<details class="card" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Recovery notes from the program</summary>${Object.entries(p.nutrition).map(([k,v])=>`<p class="note" style="margin:6px 0 0;color:var(--ink)"><b>${esc(k.replace('_',' '))}:</b> ${esc(v)}</p>`).join('')}</details>` : ''}`
       : `<p class="note" style="margin-top:12px">Sets build gently from week to week through your weights: the app suggests when to go up.</p>`}
-    ${isCur ? '<p class="chip" style="margin-top:10px">This is your current program</p>' : `<div class="stack" style="margin-top:14px"><button class="btn wide" type="button" data-pstart="${mon}">Start this week (Monday ${P.parse(mon).getDate()} ${F.MONTHS[P.parse(mon).getMonth()].slice(0,3)})</button><button class="btn line wide" type="button" data-pstart="${nextMon}">Start next Monday (${P.parse(nextMon).getDate()} ${F.MONTHS[P.parse(nextMon).getMonth()].slice(0,3)})</button></div>`}`,
-    body => { body.onclick = async e => { const b = e.target.closest('[data-pstart]'); if(!b) return;
-      const hist = (S.history||[]).slice(); if(S.program) hist.push({id:S.program, start:S.programStart, end:P.addDays(b.dataset.pstart,-1)});
-      await metaSave({program:id, programStart:b.dataset.pstart, history:hist}); closeSheet(); toast(`${p.name} is set! 🎉`); go('today'); }; });
+    ${isCur ? '<p class="chip" style="margin-top:10px">This is your current program</p>' : `${p.weeks > 1 ? `<h3 style="margin:16px 0 6px">Start at week</h3><div class="chips" role="group" aria-label="Start week">${Array.from({length: p.weeks}, (_, i) => i + 1).map(w => `<button class="chip" type="button" data-sweek="${w}" aria-pressed="${w===1}">Week ${w}</button>`).join('')}</div>` : ''}
+      <h3 style="margin:16px 0 6px">Start with</h3>
+      <div class="chips" role="group" aria-label="First workout">${['A','B','C'].filter(k=>p.days[k]).map((k,i)=>`<button class="chip" type="button" data-sfirst="${k}" aria-pressed="${i===0}">Day ${i+1} · ${esc(p.days[k].title)}</button>`).join('')}</div>
+      <h3 style="margin:16px 0 6px">Start on</h3>
+      <div class="chips" role="group" aria-label="Start day">${[[TODAY(),'Today'],[P.addDays(TODAY(),1),'Tomorrow'],[nextMon,'Next Monday']].map(([d,l],i)=>`<button class="chip" type="button" data-sday="${d}" aria-pressed="${i===0}">${l} · ${P.DAY_NAMES[P.dow(d)]} ${P.parse(d).getDate()}</button>`).join('')}</div>
+      <label class="l" for="sdate">Or pick a date</label><input class="f" id="sdate" type="date" value="${TODAY()}" min="${TODAY()}">
+      <div id="splan" class="card" style="margin-top:12px"></div>
+      <button class="btn wide" type="button" id="pGo" style="margin-top:12px;padding:15px">Start ${esc(p.name)} ▶</button>`}`,
+    body => {
+      const dateIn = body.querySelector('#sdate'); if(!dateIn) return;
+      const keys = ['A','B','C'].filter(k => p.days[k]), sch = {A:0, B:2, C:4, ...(S.schedule || {})};
+      let first = keys[0], keep = null, startWeek = 1;   // keep: which workouts stay this first week (null = all)
+      // Week 1 order: the chosen workout, the ones after it, then the earlier ones if there's room
+      const order = () => { const i = keys.indexOf(first); return [...keys.slice(i), ...keys.slice(0, i)]; };
+      const fitPlan = d => {
+        const wk = P.monday(d), days = [0,1,2,3,4,5,6].map(i => P.addDays(wk, i)), left = days.filter(x => x >= d);
+        const want = order().filter(k => !keep || keep.includes(k));
+        const gap = want.length > 1 && left.length >= want.length * 2 - 1 ? 2 : 1;   // a rest day in between when there's room
+        const placed = want.map((k, i) => ({k, day: left[i * gap]})).filter(x => x.day);
+        const moves = {};
+        keys.forEach(k => { const def = days[sch[k]], pl = placed.find(x => x.k === k);
+          if(!pl) moves['str-'+k+'@'+def] = 'skip';               // dropped (or no room) this week
+          else if(pl.day !== def) moves['str-'+k+'@'+def] = pl.day; });
+        return {wk, left, want, placed, moves, short: order().length > left.length};
+      };
+      const show = () => { const d = dateIn.value || TODAY(), f = fitPlan(d), all = order();
+        if(f.short && (!keep || keep.length > f.left.length)) keep = all.slice(0, f.left.length);
+        const ff = fitPlan(d), tooMany = keep && keep.length > ff.left.length;
+        body.querySelector('#splan').innerHTML = `<b>Week ${startWeek}${startWeek > 1 ? ` <span class="note" style="font-weight:400">(weeks 1–${startWeek-1} skipped)</span>` : ''}</b>
+          ${f.short ? `<p class="note" style="color:var(--ink);margin:6px 0">There ${f.left.length===1?'is':'are'} only <b>${f.left.length} day${f.left.length===1?'':'s'}</b> left this week for ${all.length} workouts. Which would you like to keep? (Untick the one to drop.)</p>
+            <div class="chips">${all.map(k => `<button class="chip" type="button" data-keep="${k}" aria-pressed="${keep.includes(k)}">${keep.includes(k)?'✓':'✕'} ${esc(p.days[k].title)}</button>`).join('')}</div>` : ''}
+          <div style="margin-top:8px">${ff.placed.map(x => `<div class="prrow"><span><b>${esc(p.days[x.k].title)}</b><span class="s">Day ${keys.indexOf(x.k)+1}</span></span><b>${P.DAY_NAMES[P.dow(x.day)]} ${P.parse(x.day).getDate()}</b></div>`).join('')}
+          ${keys.filter(k => !ff.placed.some(x => x.k===k)).map(k => `<div class="prrow" style="opacity:.6"><span><b>${esc(p.days[k].title)}</b><span class="s">dropped this week</span></span><span class="note">–</span></div>`).join('')}</div>
+          ${tooMany ? '<p class="note" style="color:var(--coral,#D9534F)">Untick one more to fit the days left.</p>' : '<p class="note" style="margin:8px 0 0">From next Monday, your usual days take over. You can drag workouts in the 🗓️ Week view any time.</p>'}`;
+        body.querySelector('#pGo').disabled = !!tooMany;
+        body.querySelectorAll('[data-keep]').forEach(c => c.onclick = () => { const k = c.dataset.keep; keep = keep.includes(k) ? keep.filter(x=>x!==k) : [...keep, k]; show(); }); };
+      body.querySelectorAll('[data-sweek]').forEach(c => c.onclick = () => { startWeek = +c.dataset.sweek; body.querySelectorAll('[data-sweek]').forEach(x => x.setAttribute('aria-pressed', String(x===c))); show(); });
+      body.querySelectorAll('[data-sfirst]').forEach(c => c.onclick = () => { first = c.dataset.sfirst; keep = null; body.querySelectorAll('[data-sfirst]').forEach(x => x.setAttribute('aria-pressed', String(x===c))); show(); });
+      body.querySelectorAll('[data-sday]').forEach(c => c.onclick = () => { dateIn.value = c.dataset.sday; keep = null; body.querySelectorAll('[data-sday]').forEach(x => x.setAttribute('aria-pressed', String(x===c))); show(); });
+      dateIn.onchange = () => { keep = null; body.querySelectorAll('[data-sday]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.sday===dateIn.value))); show(); };
+      show();
+      body.querySelector('#pGo').onclick = async () => {
+        const d = dateIn.value && dateIn.value >= TODAY() ? dateIn.value : TODAY(), f = fitPlan(d), start = P.addDays(f.wk, -7 * (startWeek - 1));
+        const hist = (S.history||[]).slice(); if(S.program) hist.push({id:S.program, start:S.programStart, end:P.addDays(d,-1)});
+        const moves = {...(S.moves||{})}; delete moves[f.wk]; if(Object.keys(f.moves).length) moves[f.wk] = f.moves;
+        await metaSave({program:id, programStart:start, history:hist, moves}); closeSheet();
+        toast(`${p.name} starts ${d===TODAY() ? 'today' : P.DAY_NAMES[P.dow(d)]} with ${p.days[first].title}! 🎉`); go('today'); };
+    });
 }
 
 /* =====================================================================
@@ -684,7 +730,8 @@ function daySheet(d){
     const exs = x.session ? x.session.ex.flatMap(b=>b.ss||[b]).map(i => `${esc(i.label || (P.EX[i.id]||{}).n || i.id)} <span class="note">${i.sets} × ${esc(P.repsLabel(i.id, i.reps))}</span>`) : [];
     const ticked = done.some(l => l.planKey===x.key);
     return `<div class="card" style="margin-top:8px"><b>${ticked?'✓ ':''}${esc(x.title)}</b>${x.session && x.session.style ? ` <span class="chip" style="font-size:12px">✨ ${esc(x.session.style)}</span>` : ''}${x.optional ? ' <span class="note">(optional)</span>' : ''}
-      ${exs.length ? `<ul style="margin:8px 0 0;padding-left:18px">${exs.map(e=>`<li style="margin:3px 0">${e}</li>`).join('')}</ul>` : x.km ? `<p class="note" style="margin:6px 0 0;color:var(--ink)">${x.km} km</p>` : ''}</div>`; }).join('') : '<p class="note">Rest day. 😌</p>';
+      ${exs.length ? `<ul style="margin:8px 0 0;padding-left:18px">${exs.map(e=>`<li style="margin:3px 0">${e}</li>`).join('')}</ul>` : x.km ? `<p class="note" style="margin:6px 0 0;color:var(--ink)">${x.km} km</p>` : ''}
+      ${!ticked && x.kind==='strength' && d !== TODAY() && P.monday(d) === P.monday(TODAY()) ? `<button class="btn" type="button" data-startany="${esc(x.key)}|${d}" style="margin-top:10px">▶ Do it today</button>` : ''}</div>`; }).join('') : '<p class="note">Rest day. 😌</p>';
   openSheet(title, `${past ? `<h3 style="margin:4px 0 6px">Done</h3><div class="card">${doneHTML}</div>` : ''}
     <h3 style="margin:16px 0 6px">${past ? 'Planned' : 'Planned for this day'}</h3>${planHTML}
     ${past ? `<button class="btn line wide" id="dLog" type="button" style="margin-top:14px">➕ Log a workout on this day</button>` : ''}
@@ -700,6 +747,18 @@ function logDetail(id, back){
     <div class="row" style="margin-top:14px"><button class="btn soft" type="button" id="ldBack">← Back to the day</button><button class="btn line" type="button" data-undo="${l.id}">Remove</button></div>`, body => { body.querySelector('#ldBack').onclick = () => daySheet(back); });
 }
 /* ---------- Week view: drag workouts to other days (that week only) ---------- */
+// Start a workout planned for another day: it moves to today (same week), so it's logged and ticked today.
+function startAnyWorkout(key, day){
+  const x = dayPlan(day).find(i => i.key === key); if(!x) return;
+  const today = TODAY();
+  if(day !== today && P.monday(day) === P.monday(today)){
+    const wk = P.monday(today), from = x.movedFrom || day, moves = {...(S.moves||{})}, week = {...(moves[wk]||{})};
+    week[x.key + '@' + from] = today; moves[wk] = week; S.moves = moves; metaSave({moves});
+  }
+  closeSheet(); render();
+  if(x.kind === 'strength') setTimeout(() => startStrength(x), 50);
+  else toast(`${x.title} moved to today ✓`);
+}
 function moveItem(x, fromDay, toDay){
   const wk = P.monday(fromDay), from = x.movedFrom || fromDay, k = x.key + '@' + from;
   if(P.monday(toDay) !== wk){ toast('Workouts can move within the same week.'); return; }
@@ -729,23 +788,33 @@ function weekSheet(wk){
     const pickDay = (key, d) => { const x = itemFor(key, d); if(!x) return;
       openSheet(`Move ${x.title}`, `<p class="note">Pick a day this week.</p><div class="chips">${days.map(dd => `<button class="chip" type="button" data-to="${dd}" ${dd===d?'aria-pressed="true"':''}>${P.DAY_NAMES[P.dow(dd)]} ${P.parse(dd).getDate()}</button>`).join('')}</div><button class="btn soft wide" type="button" id="mvBack" style="margin-top:14px">← Back to the week</button>`, b2 => {
         b2.querySelectorAll('[data-to]').forEach(c => c.onclick = () => moveItem(x, d, c.dataset.to)); b2.querySelector('#mvBack').onclick = () => weekSheet(wk); }); };
-    // hold and drag (works with touch and mouse)
+    // hold and drag: touch on phones (stops the page scrolling once a card is lifted), mouse elsewhere
     body.querySelectorAll('.wcard.drag').forEach(el => {
-      let timer = null, ghost = null, sx = 0, sy = 0, dragging = false;
       const key = el.dataset.wkey, from = el.dataset.wday;
-      const end = e => { clearTimeout(timer); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-        if(dragging){ const pt = e.clientX!=null ? document.elementFromPoint(e.clientX, e.clientY) : null, zone = pt && pt.closest('[data-dropday]');
-          ghost && ghost.remove(); body.querySelectorAll('.wday').forEach(z => z.classList.remove('over')); el.classList.remove('lifted'); dragging = false;
-          const x = itemFor(key, from); if(zone && x && zone.dataset.dropday !== from) moveItem(x, from, zone.dataset.dropday); }
-        else if(e.type==='pointerup' && Math.abs(e.clientX-sx) < 8 && Math.abs(e.clientY-sy) < 8) pickDay(key, from); };
-      const move = e => { if(!dragging){ if(Math.abs(e.clientX-sx) > 10 || Math.abs(e.clientY-sy) > 10) clearTimeout(timer); return; }
-        e.preventDefault(); ghost.style.transform = `translate(${e.clientX-sx}px, ${e.clientY-sy}px)`;
-        const pt = document.elementFromPoint(e.clientX, e.clientY), zone = pt && pt.closest('[data-dropday]');
-        body.querySelectorAll('.wday').forEach(z => z.classList.toggle('over', z===zone)); };
-      el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY;
-        timer = setTimeout(() => { dragging = true; if(navigator.vibrate) navigator.vibrate(30); const r = el.getBoundingClientRect();
-          ghost = el.cloneNode(true); ghost.classList.add('ghost'); Object.assign(ghost.style, {position:'fixed', left:r.left+'px', top:r.top+'px', width:r.width+'px', zIndex:200, pointerEvents:'none'}); document.body.appendChild(ghost); el.classList.add('lifted'); }, 220);
-        document.addEventListener('pointermove', move, {passive:false}); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end); });
+      let timer = null, ghost = null, sx = 0, sy = 0, lx = 0, ly = 0, dragging = false, moved = false;
+      const zoneAt = (x, y) => { if(ghost) ghost.style.display = 'none'; const pt = document.elementFromPoint(x, y); if(ghost) ghost.style.display = ''; return pt && pt.closest('[data-dropday]'); };
+      const lift = () => { dragging = true; if(navigator.vibrate) navigator.vibrate(30); const r = el.getBoundingClientRect();
+        ghost = el.cloneNode(true); ghost.classList.add('ghost'); Object.assign(ghost.style, {position:'fixed', left:r.left+'px', top:r.top+'px', width:r.width+'px', zIndex:200, pointerEvents:'none'});
+        document.body.appendChild(ghost); el.classList.add('lifted'); };
+      const follow = (x, y) => { lx = x; ly = y; ghost.style.transform = `translate(${x-sx}px, ${y-sy}px)`; const z = zoneAt(x, y);
+        body.querySelectorAll('.wday').forEach(w => w.classList.toggle('over', w===z));
+        // scroll the sheet when dragging near its top or bottom edge
+        const pnl = el.closest('.sheet .in, .sheet > div, .panel') || body.parentElement; const r = pnl.getBoundingClientRect();
+        if(y < r.top + 60) pnl.scrollTop -= 12; else if(y > r.bottom - 60) pnl.scrollTop += 12; };
+      const drop = () => { const z = zoneAt(lx, ly); ghost && ghost.remove(); ghost = null; el.classList.remove('lifted'); body.querySelectorAll('.wday').forEach(w => w.classList.remove('over')); dragging = false;
+        const x = itemFor(key, from); if(z && x && z.dataset.dropday !== from) moveItem(x, from, z.dataset.dropday); };
+      // touch
+      el.addEventListener('touchstart', e => { const t = e.touches[0]; sx = lx = t.clientX; sy = ly = t.clientY; moved = false; timer = setTimeout(lift, 250); }, {passive:true});
+      el.addEventListener('touchmove', e => { const t = e.touches[0];
+        if(dragging){ e.preventDefault(); follow(t.clientX, t.clientY); return; }
+        if(Math.abs(t.clientX-sx) > 8 || Math.abs(t.clientY-sy) > 8){ moved = true; clearTimeout(timer); } }, {passive:false});
+      el.addEventListener('touchend', e => { clearTimeout(timer); if(dragging){ e.preventDefault(); drop(); } else if(!moved){ e.preventDefault(); pickDay(key, from); } });
+      el.addEventListener('touchcancel', () => { clearTimeout(timer); if(dragging) drop(); });
+      // mouse
+      el.addEventListener('mousedown', e => { sx = lx = e.clientX; sy = ly = e.clientY; moved = false; timer = setTimeout(lift, 220);
+        const mm = ev => { if(dragging){ ev.preventDefault(); follow(ev.clientX, ev.clientY); } else if(Math.abs(ev.clientX-sx) > 8 || Math.abs(ev.clientY-sy) > 8){ moved = true; clearTimeout(timer); } };
+        const mu = () => { clearTimeout(timer); document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); if(dragging) drop(); else if(!moved) pickDay(key, from); };
+        document.addEventListener('mousemove', mm); document.addEventListener('mouseup', mu); });
       el.addEventListener('keydown', e => { if(e.key==='Enter' || e.key===' '){ e.preventDefault(); pickDay(key, from); } });
       el.addEventListener('contextmenu', e => e.preventDefault());
     });
@@ -832,6 +901,52 @@ function exStatsSheet(id, tab='summary'){
 function allExercisesSheet(){
   const ids = [...new Set(logs.filter(l=>l.sets).flatMap(l => Object.keys(l.sets)))].map(id => ({id, h:exHistory(id)})).filter(x=>x.h.length).sort((a,b) => b.h[b.h.length-1].date.localeCompare(a.h[a.h.length-1].date));
   openSheet('📈 Your exercises', ids.length ? `<div class="card">${ids.map(({id,h}) => `<button type="button" class="item" data-exstats="${id}" style="padding:9px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit"><span><b style="font-size:15px">${esc((P.EX[id]||{n:id}).n)}</b><span class="s">${h.length} session${h.length===1?'':'s'} · last ${esc(niceDate(h[h.length-1].date))}</span></span><b>${Math.max(...h.map(x=>x.heaviest))||'–'} kg ›</b></button>`).join('')}</div>` : '<p class="empty">Log a workout with weights to see your exercises here.</p>');
+}
+
+/* ---------- Improvement charts on the Progress tab ---------- */
+function miniLine(vals, w=84, h=28){
+  if(vals.length < 2) return '';
+  const lo = Math.min(...vals), hi = Math.max(...vals), r = (hi-lo) || 1;
+  const pts = vals.map((v,i) => `${(i/(vals.length-1))*(w-4)+2},${h-3-((v-lo)/r)*(h-6)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function trendChart(pts, fmt, lowerIsBetter){
+  if(pts.length < 2) return `<p class="note" style="margin:10px 0">${pts.length ? 'One so far: the chart appears after the next one.' : 'Nothing logged yet.'}</p>`;
+  const W = 340, H = 170, L = 40, B = 22, vs = pts.map(p=>p.v), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi-lo)*0.15 || hi*0.1 || 1, y0 = lo-pad, y1 = hi+pad;
+  const t0 = P.parse(pts[0].date).getTime(), t1 = P.parse(pts[pts.length-1].date).getTime();
+  const X = d => L + (P.parse(d).getTime()-t0)/((t1-t0)||1)*(W-L-10), Y = v => 8 + (1-(v-y0)/(y1-y0))*(H-B-8);
+  const best = pts.reduce((b,p) => (lowerIsBetter ? p.v <= b.v : p.v >= b.v) ? p : b, pts[0]);
+  const ticks = [0, Math.floor(pts.length/2), pts.length-1].map(i => pts[i]);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Progress chart">${[0,0.5,1].map(f => { const v = y0+(y1-y0)*(1-f), yy = 8+f*(H-B-8); return `<line x1="${L}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-6}" y="${yy+4}" font-size="10" text-anchor="end" fill="var(--muted)">${esc(fmt(v,true))}</text>`; }).join('')}
+    <polyline points="${pts.map(p => X(p.date)+','+Y(p.v)).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${pts.map(p => `<circle cx="${X(p.date)}" cy="${Y(p.v)}" r="${p===best?5:3}" fill="${p===best?'var(--blue)':'var(--card)'}" stroke="var(--blue)" stroke-width="2"/>`).join('')}
+    ${ticks.map((p,i) => `<text x="${X(p.date)}" y="${H-5}" font-size="10" text-anchor="${i===0?'start':i===2?'end':'middle'}" fill="var(--muted)">${esc(niceDate(p.date, true))}</text>`).join('')}</svg>`;
+}
+let runMode = 'km';
+function runningHTML(){
+  const runs = logs.filter(l => l.kind==='run' && +l.km > 0).sort((a,b)=>a.date<b.date?-1:1);
+  if(!runs.length) return '';
+  const paced = runs.filter(r => +r.mins > 0).map(r => ({...r, pace: r.mins / r.km}));
+  const fmtPace = p => `${Math.floor(p)}:${String(Math.round((p%1)*60)).padStart(2,'0')}`;
+  const pts = runMode==='km' ? runs.map(r => ({date:r.date, v:+r.km})) : paced.map(r => ({date:r.date, v:r.pace}));
+  const longest = runs.reduce((b,r) => +r.km > +b.km ? r : b, runs[0]);
+  const fast = paced.filter(r => r.km >= 2).reduce((b,r) => !b || r.pace < b.pace ? r : b, null);
+  const five = paced.filter(r => r.km >= 5).reduce((b,r) => !b || r.pace < b.pace ? r : b, null);
+  return `<h2>Running 🏃‍♀️</h2><div class="card">
+    <div class="chips" role="group" aria-label="Running chart">${[['km','Distance'],['pace','Pace']].map(([k,l])=>`<button class="chip" type="button" data-runmode="${k}" aria-pressed="${runMode===k}">${l}</button>`).join('')}</div>
+    ${trendChart(pts, runMode==='km' ? (v,ax) => ax ? (Math.round(v*10)/10)+'' : v+' km' : (v) => fmtPace(v), runMode==='pace')}
+    ${runMode==='pace' ? '<p class="note" style="margin:0">Minutes per km: lower is faster.</p>' : ''}
+    <div class="prrow"><span><b>Longest run</b><span class="s">${esc(niceDate(longest.date))}</span></span><b style="color:var(--blue)">${longest.km} km</b></div>
+    ${fast ? `<div class="prrow"><span><b>Fastest pace</b><span class="s">${fast.km} km · ${esc(niceDate(fast.date))}</span></span><b style="color:var(--blue)">${fmtPace(fast.pace)} /km</b></div>` : ''}
+    ${five ? `<div class="prrow"><span><b>Best 5 km time (estimated)</b><span class="s">from your ${five.km} km run · ${esc(niceDate(five.date))}</span></span><b style="color:var(--blue)">${fmtPace(five.pace*5)}</b></div>` : ''}
+    <div class="prrow"><span><b>Runs logged</b></span><b>${runs.length} · ${Math.round(runs.reduce((t,r)=>t + +r.km, 0)*10)/10} km total</b></div></div>`;
+}
+function consistencyHTML(){
+  const weeks = []; for(let i=11; i>=0; i--) weeks.push(P.addDays(P.monday(TODAY()), -7*i));
+  const counts = weeks.map(w => logs.filter(l => l.date >= w && l.date < P.addDays(w,7) && l.kind!=='test').length), max = Math.max(1, ...counts);
+  const avg = Math.round(counts.slice(0,-1).reduce((a,b)=>a+b,0) / 11 * 10) / 10;
+  return `<h2>Consistency 📅</h2><div class="card"><div style="display:flex;align-items:flex-end;gap:4px;height:90px">${counts.map((c,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px"><span class="note" style="font-size:10px">${c||''}</span><i style="display:block;width:100%;border-radius:6px;height:${Math.max(4, c/max*60)}px;background:${i===11?'var(--blue)':'var(--line)'}"></i></div>`).join('')}</div>
+    <p class="note" style="margin:8px 0 0">Workouts each week for the last 12 weeks (this week in blue) · average ${avg} a week</p></div>`;
 }
 
 /* =====================================================================
@@ -1046,8 +1161,10 @@ function renderProgress(){
     <div class="grid2">${[['pink','Sessions this year',thisYear],['lime','Longest run',longest+' km'],['lilac','Weekly streak',streak+' week'+(streak===1?'':'s')],['sky','All time',allDates.length]].map(([c,a,b])=>`<div class="tint c-${c}"><span class="note" style="color:var(--ink);font-weight:700">${a}</span><p class="big" style="margin:4px 0 0">${b}</p></div>`).join('')}</div>
     ${testsHTML()}
     ${healthHTML()}
+    ${consistencyHTML()}
+    ${runningHTML()}
     <h2>Sessions per month</h2><div class="card"><div class="bars">${months.map((m,i)=>`<div><b style="color:var(--ink)">${counts[i]}</b><i class="c-${cols[i]}" style="height:${Math.max(6,counts[i]/max*100)}px"></i>${F.MONTHS[+m.slice(5)-1].slice(0,3)}</div>`).join('')}</div></div>
-    <h2>Personal bests 🎉 <small><button class="link" style="border:0;background:none;padding:0" type="button" data-allex="1">All exercises</button></small></h2>${pbs.length ? `<div class="card">${pbs.map(([id,v])=>`<button type="button" class="item" data-exstats="${id}" style="padding:9px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit"><span class="ic c-pink" style="width:32px;height:32px;font-size:15px">🏋️</span><span><b style="font-size:15px">${esc((P.EX[id]||{n:id}).n)}</b><span class="s">Tap for graphs and records</span></span><b>${v} kg ›</b></button>`).join('')}</div>` : '<p class="empty">Log your weights in a workout and your bests show up here.</p>'}
+    <h2>Personal bests 🎉 <small><button class="link" style="border:0;background:none;padding:0" type="button" data-allex="1">All exercises</button></small></h2>${pbs.length ? `<div class="card">${pbs.map(([id,v])=>`<button type="button" class="item" data-exstats="${id}" style="padding:9px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit"><span class="ic c-pink" style="width:32px;height:32px;font-size:15px">🏋️</span><span><b style="font-size:15px">${esc((P.EX[id]||{n:id}).n)}</b><span class="s">${(() => { const h = exHistory(id); const first = h.find(x=>x.heaviest>0); return first && first.heaviest < v ? `+${Math.round((v-first.heaviest)*10)/10} kg since ${esc(niceDate(first.date, true))}` : 'Tap for graphs and records'; })()}</span></span><span style="display:flex;align-items:center;gap:8px">${miniLine(exHistory(id).map(x=>x.heaviest).filter(Boolean).slice(-12))}<b>${v} kg ›</b></span></button>`).join('')}</div>` : '<p class="empty">Log your weights in a workout and your bests show up here.</p>'}
     <h2>Recent</h2>${recent.length ? `<div class="card">${recent.map(l=>`<div class="item"><span class="ic ${l.kind==='run'?'c-lime':l.kind==='stretch'?'c-lilac':l.kind==='finisher'?'c-peach':'c-pink'}">${l.kind==='run'?'🏃‍♀️':l.kind==='stretch'?'🌿':l.kind==='finisher'?'🔥':l.manual?'✨':'💪'}</span><span><b>${esc(P.eventTitle(l))}</b><span class="s">${esc(l.date)} · ${l.calId?'📅 in your calendar':l.pendingCal?'waiting for calendar':''}</span></span><button class="btn soft" type="button" data-undo="${l.id}">Remove</button></div>`).join('')}</div>` : '<p class="empty">Nothing logged yet.</p>'}
     ${(S.history||[]).length ? `<h2>Programs finished</h2><div class="card">${S.history.map(h=>{ const p=P.program(h.id); return `<div class="item"><span class="ic c-${p.c}">${p.e}</span><span><b>${esc(p.name)}</b><span class="s">${esc(h.start)} to ${esc(h.end)}</span></span><span></span></div>`; }).join('')}</div>` : ''}`;
 }
