@@ -144,6 +144,20 @@ export const PROGRAMS = [
    B:{title:'Upper Body', warm:'upper', ex:[ E('row1',3,'8-10 each',60), E('press',3,'10',60), SS(E('curl',3,'10'),E('hammer',3,'10')), SS(E('chest',3,'10'),E('kickback',3,'12')), E('lateral',2,'12',45) ]},
    C:{title:'Full Body & Core', warm:'full', ex:[ SS(E('goblet',3,'10'),E('press',3,'10')), E('renegade',3,'12-15',60), E('sumodl',3,'10-12',60), SS(E('deadbug',3,'10 each'),E('plank',3,'30 s')), E('russian',2,'20',45) ]}
   }},
+ {id:'hybrid', e:'⚡', name:'Hybrid Strong', weeks:6, level:'Intermediate', tag:'Strength + conditioning', isNew:true,
+  blurb:'Inspired by hybrid training coaches like Kelly Matthews: heavy strength work first, then a short, sharp conditioning finish. Pair it with your steady runs for the cardio side.', c:'peach',
+  days:{
+   A:{title:'Lower Strength + Engine', warm:'lower', ex:[ E('goblet',4,'5-6',120), E('rdl',4,'6-8',120), E('bulgarian',3,'6-8 each',90), SS(E('kbswing',4,'15',0), E('skip',4,'40 s',60)) ]},
+   B:{title:'Upper Strength + Core', warm:'upper', ex:[ E('press',4,'5-6',120), E('row',4,'6-8',120), E('chest',3,'6-8',90), SS(E('pushup',3,'max',0), E('renegade',3,'8 each',60)), SS(E('plank',3,'40 s',0), E('russian',3,'20',45)) ]},
+   C:{title:'Full Body Power + Intervals', warm:'full', ex:[ E('sumodl',4,'6',120), E('stepup',3,'8 each',90), SS(E('squatjump',4,'10',0), E('climber',4,'30 s',0), E('kbswing',4,'12',60)), E('suitcase',3,'30 s each',45) ]}
+  }},
+ {id:'kbcond', e:'🔔', name:'Kettlebell Conditioning', weeks:4, level:'All levels', tag:'Strength circuits with your kettlebell', isNew:true,
+  blurb:'Kettlebell and dumbbell circuits that build strength and fitness together, in the hybrid style. Great for busy mornings.', c:'lime',
+  days:{
+   A:{title:'Lower Circuit', warm:'lower', ex:[ SS(E('kbgoblet',4,'12',0), E('kbswing',4,'15',0), E('halo',4,'8',75)), E('rlunge',3,'10 each',60), E('sldl',3,'10 each',60) ]},
+   B:{title:'Upper Circuit', warm:'upper', ex:[ SS(E('kbpress',4,'8 each',0), E('kbrow',4,'10 each',0), E('pushup',4,'10',75)), SS(E('getup',3,'2 each',0), E('windmill',3,'6 each',60)) ]},
+   C:{title:'Full Body Engine', warm:'full', ex:[ SS(E('kbswing',5,'20',0), E('skip',5,'45 s',0), E('bearplank',5,'16',75)), E('kbdeadlift',3,'12',60), E('pallof',3,'10 each',45) ]}
+  }},
  {id:'heavy', e:'🏋️‍♀️', name:'Lift Heavy', weeks:6, level:'Intermediate', tag:'Heavier weights, fewer reps',
   blurb:'Fewer reps with heavier dumbbells and longer rests. Strength over sweat.', c:'lilac',
   days:{
@@ -263,7 +277,7 @@ const CARDIO = new Set(['skip','knees','jacks','climber']);
 const TIMED_OK = new Set(['plank','sideplank','climber','skip','knees','jacks','skater','flutter','copenhagen','hollow','suitcase']);
 const TIMED_ONLY = {copenhagen:'20 s each', hollow:'25 s', suitcase:'30 s each'};
 // Make the reps suit the exercise that was swapped in.
-function fitReps(id, reps, w){
+export function fitReps(id, reps, w){
   const ex = EX[id] || {}; let r = String(reps); const timed = /\d\s*s\b/.test(r);
   if(CARDIO.has(id)) return timed ? r.replace(/\s*each.*$/,'') : (w === 3 ? '40 s' : '30 s');
   if(TIMED_ONLY[id] && !timed) return TIMED_ONLY[id];
@@ -280,12 +294,21 @@ function pick(id, w, used, round=1){
 }
 /* The session for a given program week: week 1 is the program as written; weeks 2–4 swap
    in alternatives and change the style; from week 5 the cycle repeats with an extra set. */
+// Rests match the trainer's recordings (15, 30, 45, 60 or 90 seconds), or 2 minutes for the heaviest lifts.
+export const snapRest = secs => [15, 30, 45, 60, 90, 120].reduce((best, v) => Math.abs(v - secs) < Math.abs(best - secs) ? v : best, 60);
+export function alternativesFor(id, works, max=8){
+  const out = [...new Set((ALT[id] || []).filter(x => x !== id && EX[x]))];
+  const main = works && works[id] ? works[id][0] : [];
+  if(main.length) Object.keys(EX).forEach(k => { if(k!==id && !out.includes(k) && works[k] && works[k][0][0]===main[0]) out.push(k); });
+  const cardio = new Set(['skip','knees','jacks','climber','squatjump','burpee','modburpee','skater']);   // only swap cardio for cardio
+  return out.filter(k => cardio.has(id) === cardio.has(k)).slice(0, max);
+}
 export function sessionFor(base, week){
   const w = ((week-1) % 4 + 4) % 4, round = Math.floor((week-1) / 4) + 1, style = WEEK_STYLES[w], used = new Set();
   const conv = it => { const id = w === 0 && round === 1 ? it.id : pick(it.id, w === 0 ? 3 : w, used, round); if(w === 0 && round === 1) used.add(it.id);
     const sets = Math.min(5, it.sets + style.sets + (round > 1 ? 1 : 0));
     const reps = fitReps(id, style.reps(String(it.reps)), w);
-    return {...it, id, sets, reps, rest: Math.round((it.rest||60) * (style.rest||1) / 5) * 5}; };
+    return {...it, id, sets, reps, rest: snapRest((it.rest||60) * (style.rest||1))}; };
   const ex = base.ex.map(b => b.ss ? {ss: b.ss.map(conv)} : conv(b));
   return {...base, ex, week, round, style: style.name, styleNote: style.note + (round > 1 ? ` Round ${round}: one extra set to step it up.` : ''), tempo: !!style.tempo};
 }
@@ -322,7 +345,48 @@ export const STRETCH = {
   dog:{n:'Downward dog',q:'downward dog beginner'},
   rollquad:{n:'Foam roll: quads',q:'foam roll quads'}, rollglute:{n:'Foam roll: glutes',q:'foam roll glutes',side:1}, rollback:{n:'Foam roll: upper back',q:'foam roll upper back'},
   rollcalf:{n:'Foam roll: calves',q:'foam roll calves',side:1}, rollit:{n:'Foam roll: outer thighs',q:'foam roll IT band gently',side:1}, neckcloud:{n:'Neck cloud rest',q:'neck cloud cervical traction pillow how to use'}, happy:{n:'Happy baby',q:'happy baby pose'}, sidebend:{n:'Seated side bend',q:'seated side bend stretch',side:1},
-  frog:{n:'Frog stretch',q:'frog stretch hips'}, sphinx:{n:'Sphinx pose',q:'sphinx pose stretch'}
+  frog:{n:'Frog stretch',q:'frog stretch hips'}, sphinx:{n:'Sphinx pose',q:'sphinx pose stretch'},
+  /* more variety: yoga poses by their everyday names, Pilates stretches, and general flexibility */
+  lizard:{n:'Lizard lunge',q:'lizard lunge stretch beginner',side:1}, halfsplit:{n:'Half split (hamstrings)',q:'half split stretch hamstring',side:1},
+  straddle:{n:'Seated wide-leg stretch',q:'seated straddle stretch beginner'}, wideFold:{n:'Wide-leg forward fold',q:'wide legged forward fold stretch'},
+  hip9090:{n:'90/90 hip stretch',q:'90 90 hip stretch',side:1}, couch:{n:'Couch stretch (on the bench)',q:'couch stretch hip flexor bench',side:1},
+  puppy:{n:'Puppy stretch (shoulders)',q:'puppy pose stretch shoulders'}, cobra:{n:'Cobra stretch',q:'cobra stretch beginner'},
+  saw:{n:'Pilates saw',q:'pilates saw stretch',side:1}, spineFwd:{n:'Pilates spine stretch forward',q:'pilates spine stretch forward'},
+  mermaid:{n:'Pilates mermaid side stretch',q:'pilates mermaid stretch',side:1}, rollDown:{n:'Pilates roll-down',q:'pilates roll down exercise'},
+  bandHam:{n:'Band hamstring stretch',q:'resistance band hamstring stretch lying',side:1}, bandShoulder:{n:'Band shoulder pass-throughs',q:'band shoulder dislocates mobility'},
+  tSpine:{n:'Foam roller chest opener',q:'foam roller thoracic extension chest opener'}, sideQuad:{n:'Side-lying quad stretch',q:'side lying quad stretch',side:1},
+  kneeChest:{n:'Knees to chest',q:'knees to chest stretch lower back'}, ankle:{n:'Kneeling ankle and shin stretch',q:'kneeling shin stretch ankle'},
+  crossArm:{n:'Cross-body shoulder stretch',q:'cross body shoulder stretch',side:1}, tricepSt:{n:'Overhead triceps stretch',q:'overhead tricep stretch',side:1},
+  wrist:{n:'Wrist and forearm stretch',q:'wrist forearm stretch'}, seatedTwist:{n:'Seated spinal twist',q:'seated spinal twist stretch',side:1},
+  starfish:{n:'Lying full-body stretch',q:'lying full body stretch reach'}, standSide:{n:'Standing side stretch',q:'standing side bend stretch',side:1}
+};
+/* Deep stretch, different every time: a mix from each area (about 25 minutes), seeded by the date. */
+const DEEP_AREAS = {
+  warm:['catcow','rollDown','standSide','dog','puppy'],
+  hips:['lowlunge','lizard','pigeon','hip9090','couch','butterfly','frog','fig4'],
+  legs:['halfsplit','ham','bandHam','straddle','wideFold','fold','quad','sideQuad','calfs','ankle'],
+  back:['sphinx','cobra','twist','seatedTwist','saw','spineFwd','mermaid','kneeChest','thread','child'],
+  upper:['chestst','tSpine','crossArm','tricepSt','bandShoulder','neck','wrist'],
+  finish:['wall','happy','starfish','child']
+};
+function seededShuffle(arr, seed){
+  let x = (seed * 2654435761) >>> 0; const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+  const a = arr.slice(); for(let i=a.length-1;i>0;i--){ const j = Math.floor(rnd()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a;
+}
+export function deepFor(seed){
+  const pick = (area, n, k) => seededShuffle(DEEP_AREAS[area], seed*7 + k).slice(0, n);
+  const ids = [...pick('warm',2,1), ...pick('hips',4,2), ...pick('legs',3,3), ...pick('back',3,4), ...pick('upper',2,5)];
+  const uniq = [...new Set(ids)].filter(id => STRETCH[id]); const fin = pick('finish',1,6)[0];
+  if(!uniq.includes(fin)) uniq.push(fin);
+  return uniq.map(id => [id, id==='wall' ? 90 : STRETCH[id].side ? 50 : 60]);
+}
+/* Short targeted stretches (like finishers, but for flexibility) */
+export const QUICK_STRETCH = {
+  hips:{name:'Hip opener', e:'🦋', mins:8, list:[['lowlunge',45],['lizard',45],['hip9090',45],['pigeon',60],['butterfly',60]]},
+  hams:{name:'Hamstrings and calves', e:'🦵', mins:7, list:[['fold',45],['halfsplit',45],['bandHam',45],['calfs',40],['wideFold',60]]},
+  back:{name:'Lower back relief', e:'🌙', mins:7, list:[['catcow',45],['kneeChest',45],['child',60],['twist',45],['sphinx',45]]},
+  upper:{name:'Shoulders and neck', e:'🤍', mins:6, list:[['puppy',45],['thread',40],['crossArm',30],['tricepSt',30],['neck',30],['tSpine',60]]},
+  splits:{name:'Splits prep', e:'🤸‍♀️', mins:10, list:[['lowlunge',60],['couch',45],['halfsplit',60],['lizard',45],['straddle',60],['frog',60]]}
 };
 export const ROUTINES = {
   night:{name:'10-minute wind-down', e:'🌙', mins:10, list:[['child',60],['catcow',45],['fig4',40],['ham',40],['twist',40],['happy',40],['neckcloud',120]]},
@@ -376,7 +440,11 @@ export const CHALLENGES = [
   {id:'squat7', e:'🍑', name:'7-day squat challenge', days:7, target:d=>`${50+d*8} squats (spread through the day)`, blurb:'Squats across the day, building to 100.'},
   {id:'stretch14', e:'🌿', name:'14-day stretch streak', days:14, target:()=>'Your 10-minute wind-down', blurb:'Stretch every night for two weeks.'},
   {id:'move30', e:'✨', name:'Move every day for 30 days', days:30, target:()=>'Any movement: workout, walk, stretch', blurb:'Small and consistent beats big and rare.'},
-  {id:'run50', e:'🏃‍♀️', name:'50 km this month', days:0, km:50, target:()=>'Log your runs and walks', blurb:'Add up your runs over the month.'}
+  {id:'run50', e:'🏃‍♀️', name:'50 km this month', days:0, km:50, target:()=>'Log your runs and walks', blurb:'Add up your runs over the month.'},
+  {id:'toes30', e:'🦵', name:'30-day touch your toes', days:30, target:()=>'The “Hamstrings and calves” quick stretch (7 min)', blurb:'Daily hamstring work: most people notice a difference within a few weeks.', flex:1},
+  {id:'hips21', e:'🦋', name:'21-day open hips', days:21, target:()=>'The “Hip opener” quick stretch (8 min)', blurb:'Looser hips for running, squats and sitting on the floor with the kids.', flex:1},
+  {id:'splits30', e:'🤸‍♀️', name:'30-day splits progress', days:30, target:d=>d%7===6 ? 'Rest day: gentle stretch only' : 'The “Splits prep” quick stretch (10 min)', blurb:'Work towards your splits, never into pain. Full splits usually take months, so this is about progress.', flex:1},
+  {id:'back14', e:'🌙', name:'14-day happy back', days:14, target:()=>'The “Lower back relief” quick stretch (7 min)', blurb:'A few minutes a day for a looser back.', flex:1}
 ];
 
 /* ---------- Dates (weeks run Monday to Sunday) ---------- */

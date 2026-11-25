@@ -23,24 +23,61 @@ let VOICE = {}; fetch('voice.json').then(r=>r.json()).then(j=>{ VOICE = j; }).ca
 const voiceOn = () => local.get('voice', true);
 const vAudio = new Audio(); vAudio.preload = 'auto'; let vQueue = [], vBusy = false, vStop = null;
 try{ if(navigator.audioSession) navigator.audioSession.type = 'transient'; }catch(e){}
+/* Web Audio voice: each phrase plays from a compact copy of the recordings with an exact start
+   and length, so the sound system itself stops it (it can never run on into other phrases).
+   Falls back to the old player if Web Audio isn't available. */
+let vCtx = null, vBuf = null, vTight = null, vNextAt = 0, vSources = [];
+function audioCtx(){ try{ vCtx = vCtx || new (window.AudioContext || window.webkitAudioContext)(); if(vCtx.state === 'suspended') vCtx.resume(); }catch(e){} return vCtx; }
+async function loadVoiceBuffer(){
+  if(vBuf || loadVoiceBuffer.busy) return; loadVoiceBuffer.busy = true;
+  try{ const ctx = audioCtx(); if(!ctx) return;
+    const [j, ab] = await Promise.all([fetch('voice-tight.json').then(r => r.json()), fetch('voice-tight.mp3').then(r => r.arrayBuffer())]);
+    vBuf = await new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no)); vTight = j;
+  }catch(e){ vBuf = null; } finally { loadVoiceBuffer.busy = false; }
+}
+// iPhones only allow sound after a tap, so get it ready on the first tap
+document.addEventListener('pointerdown', () => { audioCtx(); loadVoiceBuffer(); }, {once:true, capture:true});
+function sayWebAudio(lines){
+  const ctx = vCtx; if(!ctx || !vBuf || !vTight) return false;
+  vNextAt = Math.max(vNextAt, ctx.currentTime + 0.03);
+  lines.forEach(l => { const seg = vTight[l]; if(!seg) return;
+    const src = ctx.createBufferSource(); src.buffer = vBuf; const g = ctx.createGain(); g.gain.value = 1;
+    src.connect(g); g.connect(ctx.destination); src.start(vNextAt, seg[0], seg[1]);   // plays exactly this phrase, then stops
+    vSources.push(src); src.onended = () => { vSources = vSources.filter(x => x !== src); };
+    vNextAt += seg[1] + 0.12; });
+  return true;
+}
 function say(...lines){
   if(!voiceOn()) return;
-  lines.flat().forEach(l => { if(l && VOICE[l]) vQueue.push(VOICE[l]); });
+  const flat = lines.flat().filter(Boolean);
+  if(sayWebAudio(flat)) return;
+  flat.forEach(l => { if(VOICE[l]) vQueue.push(VOICE[l]); });
   if(!vBusy) nextClip();
 }
+// Each phrase plays as its own slice of voice.mp3 ("#t=start,end"), so the phone's audio player
+// stops at the end of the phrase by itself, even if the app's timers are paused (screen locked,
+// switched to music). A position check and a time limit back that up.
+let vToken = 0;
 function nextClip(){
-  clearTimeout(vStop); const seg = vQueue.shift(); if(!seg){ vBusy = false; try{ vAudio.pause(); }catch(e){} return; }
-  vBusy = true; if(!vAudio.src) vAudio.src = 'voice.mp3';
-  const [start, len] = seg, end = start + len + 0.08;
-  // iPhones don't always jump to the exact spot, so each phrase has silence around it,
-  // and it stops by watching where the audio actually is (not with a timer).
-  const go = () => { try{ vAudio.currentTime = Math.max(0, start - 0.06); }catch(e){}
-    const safety = Date.now() + (len + 2.5)*1000;
-    vAudio.play().then(() => { const watch = () => { if(vAudio.paused || vAudio.currentTime >= end || Date.now() > safety){ try{ vAudio.pause(); }catch(e){} nextClip(); } else vStop = setTimeout(watch, 30); }; watch(); })
-      .catch(() => { vQueue = []; vBusy = false; }); };
-  if(vAudio.readyState >= 1) go(); else vAudio.addEventListener('loadedmetadata', go, {once:true});
+  clearTimeout(vStop); const seg = vQueue.shift(); const token = ++vToken;
+  if(!seg){ vBusy = false; try{ vAudio.pause(); }catch(e){} return; }
+  vBusy = true;
+  const [start, len] = seg, from = Math.max(0, start - 0.05), end = start + len + 0.08;
+  const base = (window.VOICE_SRC || 'voice.mp3');
+  const done = () => { if(token !== vToken) return; vToken++; try{ vAudio.pause(); }catch(e){} nextClip(); };
+  vAudio.onpause = () => { if(token === vToken && vBusy) done(); };
+  vAudio.onended = () => { if(token === vToken) done(); };
+  if(base.startsWith('data:')){ if(vAudio.src !== base) vAudio.src = base; try{ vAudio.currentTime = from; }catch(e){} }
+  else vAudio.src = `${base}#t=${from.toFixed(2)},${end.toFixed(2)}`;
+  const safety = Date.now() + (len + 2.5)*1000;
+  vAudio.play().then(() => { const watch = () => { if(token !== vToken) return; if(vAudio.currentTime >= end || Date.now() > safety) done(); else vStop = setTimeout(watch, 40); }; watch(); })
+    .catch(() => { vQueue = []; vBusy = false; });
 }
-function quiet(){ vQueue = []; clearTimeout(vStop); vBusy = false; try{ vAudio.pause(); }catch(e){} }
+function quiet(){ vQueue = []; clearTimeout(vStop); vBusy = false; vToken++; try{ vAudio.pause(); }catch(e){}
+  vSources.forEach(src => { try{ src.stop(); }catch(e){} }); vSources = []; vNextAt = 0; }
+// If the app goes into the background (screen locked, switched apps), stop talking straight away.
+document.addEventListener('visibilitychange', () => { if(document.hidden) quiet(); });
+window.addEventListener('pagehide', () => quiet());
 
 /* ---------- Look and features (Nathan: dark lime, no cycle) ---------- */
 let famLook = null; // from the family apps' saved style: Classic green → dark
@@ -184,8 +221,10 @@ function renderToday(){
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ ${esc(P.eventTitle(d))}</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
             : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button></div>`}</div>`;
     } else if(x.kind==='stretch'){
-      html += `<div class="tint c-sky" style="margin-top:12px"><p class="kicker">Deep stretch · ${deepThisWeek()} of 2 this week</p><p class="big">${esc(P.ROUTINES.deep.name)}</p><p class="muted" style="margin:0 0 10px">About 25 minutes, all over.</p>
-        ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>` : `<div class="row"><button class="btn" type="button" data-stretch="deep" data-key="deep">▶ Start</button><button class="btn soft" type="button" data-quick="deep">Mark done</button></div>`}</div>`;
+      const vidTurn = deepThisWeek() % 2 === 1;   // alternate: app stretch first, a video the second time
+      html += `<div class="tint c-sky" style="margin-top:12px"><p class="kicker">Deep stretch · ${deepThisWeek()} of 2 this week</p><p class="big">${vidTurn ? 'Video stretch day' : 'App stretch day'}</p><p class="muted" style="margin:0 0 10px">${vidTurn ? 'Pick a Mady Morrison stretch for wherever you feel tight, then mark it done.' : 'About 25 minutes, all over, and different every time.'}</p>
+        ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
+          : `<div class="row">${vidTurn ? `<a class="btn" href="https://www.youtube.com/@madymorrison/videos" target="_blank" rel="noopener">▶ Mady Morrison videos ↗</a><button class="btn soft" type="button" data-stretch="deep" data-key="deep">App stretch instead</button>` : `<button class="btn" type="button" data-stretch="deep" data-key="deep">▶ Start app stretch</button><a class="btn soft" href="https://www.youtube.com/@madymorrison/videos" target="_blank" rel="noopener">Video instead ↗</a>`}<button class="btn soft" type="button" data-quick="deep">Mark done</button></div>`}</div>`;
     }
   });
   if(S.program && !main.some(x=>x.kind==='strength')) html += `<div class="card" style="margin-top:12px"><p class="kicker muted">Rest day</p><p style="margin:4px 0 0">No strength session today. Enjoy it! 🌿 Feel like moving anyway? Try a finisher or log something below.</p></div>`;
@@ -268,7 +307,25 @@ async function keepAwake(on){ try{ if(on && 'wakeLock' in navigator) wake = awai
 function openPlayer(){ $('#player').hidden = false; document.body.style.overflow='hidden'; keepAwake(true); }
 function closePlayer(){ clearInterval(plTimer); plTimer = null; quiet(); PL = null; $('#player').hidden = true; document.body.style.overflow=''; keepAwake(false); render(); }
 function confirmClosePlayer(){ if(!PL || PL.finished || confirm('Leave this workout? Anything not saved will be lost.')) closePlayer(); }
-$('#player').addEventListener('click', e => { if(e.target.closest('[data-pclose]')) confirmClosePlayer(); else if(e.target.closest('[data-pback]')) goBack(); });
+$('#player').addEventListener('click', e => { if(e.target.closest('[data-pclose]')) confirmClosePlayer(); else if(e.target.closest('[data-pback]')) goBack(); else if(e.target.closest('[data-swapex]')) swapPanel(); });
+// Swap the current exercise for another that works the same muscles (for the rest of this workout)
+function swapPanel(){
+  const s = PL.steps[PL.i]; if(!s) return;
+  const alts = P.alternativesFor(s.id, M.WORKS);
+  clearInterval(plTimer); quiet();
+  $('#player').innerHTML = `<div class="in">${header(PL.x.title || 'Workout')}<div class="now"><p class="kicker">Swap ${esc(s.label || nameOf(s.id))} for…</p>
+    <p class="note" style="margin:0 0 10px">These work the same muscles. Your choice is used for the rest of this workout.</p>
+    <div class="stack" style="gap:8px">${alts.map(a => { const w = M.worked([a]); return `<button type="button" class="item" data-swapto="${a}" style="width:100%;border:0;background:var(--soft);border-radius:14px;padding:10px 12px;text-align:left;color:inherit;cursor:pointer"><span><b style="font-size:15px">${esc(nameOf(a))}</b><span class="s">${esc(P.gear(a))}${w.main.length ? ' · ' + esc(M.label(w.main)) : ''}</span></span></button>`; }).join('') || '<p class="note">No close swaps for this one.</p>'}</div>
+    <button type="button" class="btn soft wide" id="swapCancel" style="margin-top:12px">Keep ${esc(s.label || nameOf(s.id))}</button></div></div>`;
+  $('#swapCancel').onclick = () => drawStep();
+  document.querySelectorAll('[data-swapto]').forEach(b => b.onclick = () => {
+    const to = b.dataset.swapto, from = s.id;
+    for(let k = PL.i; k < PL.steps.length; k++){ const st = PL.steps[k]; if(st.id !== from) continue;
+      const reps = st.type==='set' || st.type==='hold' ? P.fitReps(to, st.reps, 0) : st.reps, timed = /\d\s*s\b/.test(String(reps));
+      PL.steps[k] = {...st, id:to, label:undefined, reps, type: st.type==='timed' ? 'timed' : (timed ? 'hold' : 'set'), secs: timed ? (+String(reps).match(/\d+/)[0] || st.secs) : st.secs, sides: timed && /each/.test(String(reps)) }; }
+    toast(`Swapped to ${nameOf(to)} ✓`); drawStep();
+  });
+}
 function goBack(){
   if(!PL || !canGoBack()) return;
   clearInterval(plTimer); quiet();
@@ -295,9 +352,21 @@ function countdown(secs, onTick, onDone){
 }
 document.addEventListener('visibilitychange', () => { if(!document.hidden && PL) { /* timers catch up on their next tick */ } });
 // A short "get ready" countdown before a timer starts. Calls done() when finished.
+/* Countdown beeps (instead of spoken numbers, so they always match the screen):
+   a short beep at 3, 2 and 1, and a longer, higher one on "Go". */
+let beepCtx = null;
+function beep(go){
+  if(!voiceOn()) return;
+  try{ beepCtx = audioCtx(); if(!beepCtx) return;
+    const o = beepCtx.createOscillator(), g = beepCtx.createGain(), t = beepCtx.currentTime, len = go ? 0.45 : 0.16;
+    o.type = 'sine'; o.frequency.value = go ? 1046 : 784; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(beepCtx.destination); o.start(t); o.stop(t + len + 0.05); }catch(e){}
+}
+const countBeep = n => { if(n === 3 || n === 2 || n === 1) beep(false); };
+// The "get ready" countdown: the trainer says the exercise first, then beeps on 3, 2, 1 and Go.
 function leadIn(el, label, clip, done, secs=3){
   say(clip);
-  return countdown(secs, n => { if(n > 0) el.innerHTML = `<span style="display:block;font-size:15px;font-weight:700;opacity:.75">${esc(label)}</span>${n}`; }, done);
+  return countdown(secs, n => { if(n > 0){ el.innerHTML = `<span style="display:block;font-size:15px;font-weight:700;opacity:.75">${esc(label)}</span>${n}`; countBeep(n); } }, () => { beep(true); done(); });
 }
 function isTimed(reps){ return /\d\s*s\b/.test(String(reps)); }
 function secsOf(reps){ const m = String(reps).match(/(\d+)\s*s/); return m ? +m[1] : 30; }
@@ -337,18 +406,18 @@ function drawStep(){
     const phases = s.sides ? [{label:'Left side', secs:s.secs}, {label:'Switch sides', secs:3, gap:true}, {label:'Right side', secs:s.secs}] : [{label:'', secs:s.secs}];
     let pi = 0, left = phases[0].secs, running = false, started = false;
     $('#player').innerHTML = `<div class="in">${header(title)}<div class="now ${s.warm?'c-peach':s.cool?'c-mint':''}"><div class="row" style="justify-content:space-between"><span class="kicker">${s.warm?'Warm-up':s.cool?'Cool-down':`Set ${s.round} of ${s.sets}`}</span>${watchLink(s.id)}</div><p class="name">${esc(s.label||nameOf(s.id))}</p>
-      <div class="row" style="margin-top:4px">${gearChip(s.id)}${s.sides?`<span class="chip" style="background:var(--soft)">${s.secs} s each side</span>`:''}</div>${s.note?`<p class="note" style="margin:6px 0 0;color:var(--ink)">📝 ${esc(s.note)}</p>`:''}
+      <div class="row" style="margin-top:4px">${gearChip(s.id)}${s.sides?`<span class="chip" style="background:var(--soft)">${s.secs} s each side</span>`:''}${!s.warm && !s.cool ? '<button type="button" class="chip" data-swapex="1" style="border:0;cursor:pointer">🔄 Swap</button>' : ''}</div>${s.note?`<p class="note" style="margin:6px 0 0;color:var(--ink)">📝 ${esc(s.note)}</p>`:''}
       ${s.warm||s.cool?'':muscleBlock([s.id], 132)}<p class="kicker" id="side" style="text-align:center;margin:10px 0 0">${s.sides?'Left side first':''}</p><div class="clock" id="clk">${fmt(left)}</div>
       <div class="row" style="justify-content:center"><button class="btn" id="go" type="button">▶ Start</button><button class="btn soft" id="skip" type="button">Skip</button></div>${s.cool?'<div class="row" style="justify-content:center;margin-top:10px"><button class="btn soft" id="skipCool" type="button">Skip cool-down</button></div>':''}</div><h2>Up next</h2><div class="card">${upNext(PL.i+1)}</div></div>`;
     const clk = $('#clk'), sideEl = $('#side'); let cd = null;
     const runPhase = () => { const ph = phases[pi]; sideEl.textContent = ph.label;
-      cd = countdown(ph.secs, n => { clk.textContent = fmt(n); if(!ph.gap && n===10 && ph.secs>=30) say('Ten seconds left.'); }, () => {
+      cd = countdown(ph.secs, n => { clk.textContent = fmt(n); if(!ph.gap && !s.cool) countBeep(n); }, () => { if(!ph.gap && !s.cool) beep(true);
         pi++;
-        if(pi < phases.length){ say(phases[pi].gap ? (s.cool ? 'Gently switch sides.' : 'Switch sides.') : (s.cool ? null : 'Three. Two. One. Go!')); runPhase(); return; }
+        if(pi < phases.length){ say(phases[pi].gap ? (s.cool ? 'Gently switch sides.' : 'Switch sides.') : null); runPhase(); return; }
         if(s.type==='hold'){ (PL.sets[s.id] = PL.sets[s.id] || []).push({r:s.secs+' s'+(s.sides?' each side':'')}); (PL.logged = PL.logged || {})[PL.i] = true; }
         advance(s); }); };
     $('#go').onclick = () => {
-      if(!started){ started = true; running = true; $('#go').textContent='⏸ Pause'; if(s.cool) leadIn(clk, s.first ? 'Get into position' : 'Next stretch', s.first ? null : 'Hold this stretch.', runPhase, s.first ? 5 : 4); else leadIn(clk, 'Get ready', [P.EX[s.id] ? P.EX[s.id].v : null, 'Three. Two. One. Go!'], runPhase, 3); return; }
+      if(!started){ started = true; running = true; $('#go').textContent='⏸ Pause'; if(s.cool) leadIn(clk, s.first ? 'Get into position' : 'Next stretch', s.first ? null : 'Hold this stretch.', runPhase, s.first ? 5 : 4); else leadIn(clk, 'Get ready', P.EX[s.id] ? P.EX[s.id].v : null, runPhase, 5); return; }
       if(!cd) return;
       if(running){ cd.pause(); running = false; $('#go').textContent='▶ Resume'; } else { cd.resume(); running = true; $('#go').textContent='⏸ Pause'; } };
     $('#skip').onclick = () => { clearInterval(plTimer); advance(s); };
@@ -364,7 +433,7 @@ function drawStep(){
   const w0 = prev ? prev.w : sug ? sug.w : (last ? Math.max(...last.map(x=>+x.w||0)) : ''), r0 = prev ? prev.r : P.topReps(s.reps);
   const ex = P.EX[s.id] || {};
   $('#player').innerHTML = `<div class="in">${header(title)}<div class="now"><div class="row" style="justify-content:space-between"><span class="kicker">Set ${s.round} of ${s.sets}${s.ss?' · superset':''}</span>${watchLink(s.id)}</div>
-    <p class="name">${esc(s.label||ex.n||s.id)}</p><div class="row" style="margin:4px 0 6px">${gearChip(s.id)}</div><p class="muted" style="margin:0;font-weight:700;color:var(--ink)">${esc(P.repsLabel(s.id, s.reps))}${PL.gentle?' · gentler version':''}</p>${PL.x.session && PL.x.session.tempo ? '<p class="note" style="margin:4px 0 0">🐢 Tempo week: lower slowly for 3 seconds</p>' : ''}${s.note?`<p class="note" style="margin:4px 0 0;color:var(--ink)">📝 ${esc(s.note)}</p>`:''}
+    <p class="name">${esc(s.label||ex.n||s.id)}</p><div class="row" style="margin:4px 0 6px">${gearChip(s.id)}<button type="button" class="chip" data-swapex="1" style="border:0;cursor:pointer">🔄 Swap</button></div><p class="muted" style="margin:0;font-weight:700;color:var(--ink)">${esc(P.repsLabel(s.id, s.reps))}${PL.gentle?' · gentler version':''}</p>${PL.x.session && PL.x.session.tempo ? '<p class="note" style="margin:4px 0 0">🐢 Tempo week: lower slowly for 3 seconds</p>' : ''}${s.note?`<p class="note" style="margin:4px 0 0;color:var(--ink)">📝 ${esc(s.note)}</p>`:''}
     ${muscleBlock([s.id], 132)}
     ${lastStr ? `<p class="note" style="margin:8px 0 0">Last time: ${esc(lastStr)}</p>` : ''}
     ${sug ? `<div class="suggest">${sug.up?'📈':'💡'} ${esc(sug.msg)}</div>` : ''}
@@ -389,12 +458,13 @@ function advance(s){
 }
 function restScreen(secs, next){
   let left = secs; const title = PL.x.title || 'Workout';
-  const restClip = secs<=20 ? 'Rest for fifteen seconds.' : secs<=35 ? 'Rest for thirty seconds.' : secs<=50 ? 'Rest for forty-five seconds.' : secs<=70 ? 'Rest for one minute.' : 'Rest for ninety seconds.';
-  say(restClip);
+  // only announce the rest when a recording matches it exactly
+  const restClip = {15:'Rest for fifteen seconds.', 30:'Rest for thirty seconds.', 45:'Rest for forty-five seconds.', 60:'Rest for one minute.', 90:'Rest for ninety seconds.'}[secs];
+  if(restClip) say(restClip);
   $('#player').innerHTML = `<div class="in">${header(title)}<div class="rest"><p class="kicker" style="opacity:.8">Rest</p><div class="clock" id="clk">${fmt(left)}</div><p style="margin:0 0 14px">Next: <b>${esc(nameOf(next.id))}</b>${next.type==='set'?` · set ${next.round} of ${next.sets}`:''}</p>
     <div class="row" style="justify-content:center"><button class="btn soft" id="plus" type="button" style="color:inherit">+15 s</button><button class="btn soft" id="skip" type="button" style="color:inherit">Skip rest</button></div></div>
     <p class="note" style="text-align:center;margin-top:12px">Take a sip of water 💧</p></div>`;
-  const cd = countdown(secs, n => { $('#clk').textContent = fmt(n); if(n===3) say('Three. Two. One. Go!'); }, () => drawStep());
+  const cd = countdown(secs, n => { $('#clk').textContent = fmt(n); countBeep(n); }, () => { beep(true); drawStep(); });
   $('#plus').onclick = () => cd.add(15);
   $('#skip').onclick = () => { clearInterval(plTimer); drawStep(); };
 }
@@ -436,12 +506,12 @@ function drawInterval(resting){
   $('#player').innerHTML = `<div class="in">${header(PL.f.name)}<div class="${resting?'rest':'now c-'+PL.f.c}"><div class="row" style="justify-content:space-between"><span class="kicker">${resting?'Rest · next up':'Go!'}</span>${resting?'':watchLink(s.id)}</div><p class="name">${esc(nameOf(show.id))}</p><div class="row" style="margin:4px 0">${gearChip(show.id)}</div>${resting?'':muscleBlock([s.id], 120)}<div class="clock" id="clk">${fmt(left)}</div>
     <div class="row" style="justify-content:center"><button class="btn soft" id="pause" type="button" style="color:inherit">⏸ Pause</button><button class="btn soft" id="skip" type="button" style="color:inherit">Skip</button></div></div></div>`;
   let cd = null;
-  const run = () => cd = countdown(left, n => { $('#clk').textContent = fmt(n); if(!resting && n===10) say('Ten seconds left.'); }, () => { if(resting){ PL.i++; drawInterval(false); } else { say('Three. Two. One. And rest.'); drawInterval(true); } });
+  const run = () => cd = countdown(left, n => { $('#clk').textContent = fmt(n); countBeep(n); }, () => { beep(true); if(resting){ PL.i++; drawInterval(false); } else drawInterval(true); });
   $('#pause').onclick = () => { if(!cd) return; if(cd.paused){ cd.resume(); $('#pause').textContent = '⏸ Pause'; } else { cd.pause(); $('#pause').textContent = '▶ Resume'; } };
   $('#skip').onclick = () => { clearInterval(plTimer); if(resting){ PL.i++; drawInterval(false); } else drawInterval(true); };
   if(resting){ say('Next up...', P.EX[nx.id].v); run(); }
-  else if(PL.leadIn){ PL.leadIn = false; leadIn($('#clk'), 'Get ready', [P.EX[s.id].v, 'Three. Two. One. Go!'], () => { $('#clk').textContent = fmt(left); run(); }, 4); }
-  else { say(P.EX[s.id].v, 'Three. Two. One. Go!'); run(); }
+  else if(PL.leadIn){ PL.leadIn = false; leadIn($('#clk'), 'Get ready', P.EX[s.id].v, () => { $('#clk').textContent = fmt(left); run(); }, 5); }
+  else { say(P.EX[s.id].v); run(); }
 }
 function finishSimple(kind, title, mins, planKey){
   $('#player').innerHTML = `<div class="in"><div class="tint c-lime" style="margin-top:30px;text-align:center"><p style="font-size:44px;margin:0">✨</p><p class="big">${esc(title)} done</p><p class="muted">${mins} minutes. Great job!</p></div><button class="btn wide" id="saveS" type="button" style="margin-top:16px;padding:15px">Save</button><button class="btn line wide" type="button" data-pclose style="margin-top:10px">Close without saving</button></div>`;
@@ -450,7 +520,8 @@ function finishSimple(kind, title, mins, planKey){
 
 /* ---------- Stretches ---------- */
 function startStretch(rid, key){
-  const r = P.ROUTINES[rid], steps = [];
+  const base = P.ROUTINES[rid] || P.QUICK_STRETCH[rid], steps = [];
+  const r = rid==='deep' ? {...base, list: P.deepFor(P.daySeed(TODAY(), 'D') + logs.filter(l => l.routine==='deep' || l.title==='Deep Stretch').length)} : base;
   r.list.forEach(([id, s]) => { if(P.STRETCH[id].side){ steps.push({id, secs:s, side:'Left side'}); steps.push({id, secs:s, side:'Right side', switch:1}); } else steps.push({id, secs:s}); });
   PL = {kind:'stretch', r, rid, key, steps, i:0, x:{title:r.name}};
   openPlayer(); say("Let's stretch."); PL.leadIn = true; drawStretch();
@@ -469,7 +540,7 @@ function drawStretch(){
   const clk = $('#clk'), go = () => { clk.textContent = fmt(left); run(); };
   if(PL.leadIn){ PL.leadIn = false; leadIn(clk, 'Get into position', null, go, 5); }
   else if(s.switch){ leadIn(clk, 'Switch sides', 'Gently switch sides.', go, 3); }
-  else { say(PL.i%3===0 ? 'Breathe into it.' : 'Hold this stretch.'); go(); }
+  else leadIn(clk, 'Next stretch · get into position', null, () => { say(PL.i%3===0 ? 'Breathe into it.' : 'Hold this stretch.'); go(); }, 5);
 }
 
 /* ---------- Runs ---------- */
@@ -646,7 +717,10 @@ function renderRun(){
 function renderStretch(){
   const r = P.ROUTINES, card = (k, c, extra) => `<div class="tint c-${c}" style="margin-top:12px"><p class="kicker">${extra}</p><p class="big">${r[k].e} ${esc(r[k].name)}</p><p class="muted" style="margin:0 0 10px">${r[k].list.map(([id])=>P.STRETCH[id].n).slice(0,5).join(' · ')}…</p><button class="btn" type="button" data-stretch="${k}" data-key="${k==='night'?'night':k==='deep'?'deep':''}">▶ Start · ${r[k].mins} min</button></div>`;
   $('#v-stretch').innerHTML = `<h1>Stretch 🌿</h1><p class="sub">Every night before bed, plus a deep stretch twice a week.</p>
-    ${card('night','lilac', isDone(TODAY(),'night') ? 'Tonight · done ✓' : 'Tonight')}${card('deep','sky', `${deepThisWeek()} of 2 this week`)}${card('post','mint','After a run')}${card('roll','peach','Before your deep stretch, or any time')}
+    ${card('night','lilac', isDone(TODAY(),'night') ? 'Tonight · done ✓' : 'Tonight')}${card('deep','sky', `${deepThisWeek()} of 2 this week`)}${card('post','mint','After a run')}${card('roll','peach','Before your deep stretch, or any time')}`
+    + `<h2>Quick flexibility stretches</h2><p class="muted" style="margin:-4px 0 10px">Short and targeted, for wherever you feel tight. They count towards flexibility challenges.</p><div class="grid2">${Object.entries(P.QUICK_STRETCH).map(([k,q]) => `<button class="tile c-${{hips:'pink',hams:'lime',back:'lilac',upper:'sky',splits:'peach'}[k]}" type="button" data-stretch="${k}"><span class="e">${q.e}</span><b>${esc(q.name)}</b><span>${q.mins} min</span></button>`).join('')}</div>`
+    + `<p class="note" style="margin-top:14px">Prefer a video? <a href="https://www.youtube.com/@madymorrison/videos" target="_blank" rel="noopener">Mady Morrison’s stretches ↗</a></p>`
+    + `${''}
     <h2>All stretches</h2><div class="card">${Object.entries(P.STRETCH).map(([id,s])=>`<div class="item" style="padding:8px 0"><span class="ic" style="width:32px;height:32px;font-size:14px;background:var(--line)">🌿</span><span><b style="font-size:14.5px">${esc(s.n)}</b>${s.side?'<span class="s">each side</span>':''}</span><a class="link" style="font-size:13px" href="${P.yt(s.q)}" target="_blank" rel="noopener">Watch how</a></div>`).join('')}</div>`;
 }
 
@@ -1022,7 +1096,7 @@ function testStep(){
     const sw = b.querySelector('#tt-sw');
     if(sw){ let start = null; const clk = b.querySelector('#tt-clk');
       sw.onclick = () => {
-        if(start === null){ start = Date.now(); sw.textContent = '■ Stop'; say('Three. Two. One. Go!');
+        if(start === null){ start = Date.now(); sw.textContent = '■ Stop'; beep(true);
           ttTimer = setInterval(() => { const s = (Date.now()-start)/1000; clk.textContent = fmtSecs(s); if(t.cap && s >= t.cap){ sw.click(); } }, 200); }
         else { clearInterval(ttTimer); const s = Math.min(t.cap||9999, Math.round((Date.now()-start)/1000)); TT.res[t.k] = s; clk.textContent = fmtSecs(s); start = null; sw.textContent = '↻ Redo'; if(navigator.vibrate) navigator.vibrate(60); }
       }; }
@@ -1193,7 +1267,7 @@ function settingsSheet(){
     <p class="note">Plays over your music. On newer iPhones your music should dip for each prompt.</p>
     <details class="card" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">🎧 Check the trainer voice</summary>
       <p class="note">Tap a phrase to hear it. If any say something different from the words shown, tell Claude which ones.</p>
-      <div class="stack" style="gap:6px;margin-top:8px">${Object.keys(VOICE).map((l,i)=>`<button type="button" class="chip" data-vcheck="${i}" style="justify-content:flex-start;text-align:left;border:0">▶ ${esc(l)}</button>`).join('')}</div></details>
+      <div class="stack" style="gap:6px;margin-top:8px">${Object.keys(VOICE).filter(l => !/^(Three\. Two\. One|Ten seconds left|Five seconds left)/.test(l)).map((l,i)=>`<button type="button" class="chip" data-vcheck="${i}" style="justify-content:flex-start;text-align:left;border:0">▶ ${esc(l)}</button>`).join('')}</div></details>
     <h2>Account</h2><p class="note">Signed in as ${esc(user.email)}. 🔒 Your workouts and cycle are private to you.</p><button class="btn line" id="out" type="button">Sign out</button>`, async body => {
     body.querySelectorAll('[data-deep]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed')!=='true')));
     body.querySelectorAll('[data-tday]').forEach(b => b.onclick = () => body.querySelectorAll('[data-tday]').forEach(x => x.setAttribute('aria-pressed', String(x===b))));
@@ -1201,7 +1275,7 @@ function settingsSheet(){
       await metaSave({schedule:{A:g('A'),B:g('B'),C:g('C'),run:g('run'),runOpt:g('runOpt'),deep:[...body.querySelectorAll('[data-deep][aria-pressed="true"]')].map(b=>+b.dataset.deep), test: +((body.querySelector('[data-tday][aria-pressed="true"]')||{dataset:{tday:6}}).dataset.tday)}}); toast('Your week is saved ✓'); closeSheet(); };
     body.querySelector('#vOn').onclick = e => { local.set('voice', !voiceOn()); e.target.setAttribute('aria-pressed', String(voiceOn())); e.target.textContent = '🔊 Trainer voice '+(voiceOn()?'on':'off'); if(voiceOn()) say('Ready? Let\'s go.'); };
     body.querySelector('#out').onclick = () => F.logOut();
-    body.querySelectorAll('[data-vcheck]').forEach(b => b.onclick = () => { const l = Object.keys(VOICE)[+b.dataset.vcheck]; quiet(); const was = voiceOn(); local.set('voice', true); say(l); local.set('voice', was); });
+    body.querySelectorAll('[data-vcheck]').forEach(b => b.onclick = () => { const l = Object.keys(VOICE).filter(l => !/^(Three\. Two\. One|Ten seconds left|Five seconds left)/.test(l))[+b.dataset.vcheck]; quiet(); const was = voiceOn(); local.set('voice', true); say(l); local.set('voice', was); });
     body.querySelectorAll('[data-look]').forEach(b => b.onclick = async () => { await metaSave({look:b.dataset.look}); settingsSheet(); });
     body.querySelector('#cycTog').onclick = async () => { await metaSave({cycle: !cycleOn()}); settingsSheet(); };
     const gc = body.querySelector('#gConnect'); if(gc) gc.onclick = () => connect(() => settingsSheet());
