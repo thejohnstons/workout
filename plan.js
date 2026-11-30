@@ -11,6 +11,37 @@ import { IMPORTED_EX, IMPORTED_GEAR, IMPORTED_PROGRAMS } from './imported.js';
    n: name, v: the trainer clip line, q: YouTube search, w: uses weights,
    side: done each side, low: low-impact swap (used on gentle days) */
 export const EX = {
+  /* ---- calisthenics ladders ---- */
+  c_wallpu:{n:'Wall push-ups',q:'wall push up proper form'}, c_inclinepu:{n:'Incline push-ups (hands on bench)',q:'incline push up bench form'},
+  c_diamond:{n:'Diamond push-ups',q:'diamond push up form beginner'}, c_archer:{n:'Archer push-ups',q:'archer push up progression',side:1},
+  c_ppp:{n:'Pseudo-planche push-ups',q:'pseudo planche push up tutorial'}, c_oapu:{n:'One-arm push-ups (hands raised)',q:'incline one arm push up progression',side:1},
+  c_pikepu:{n:'Pike push-ups',q:'pike push up form'}, c_elpike:{n:'Elevated pike push-ups (feet on bench)',q:'elevated pike push up feet on box'},
+  c_pikehold:{n:'Elevated pike hold',q:'elevated pike hold shoulders handstand prep'}, c_wallwalk:{n:'Wall walks',q:'wall walk exercise handstand beginner'},
+  c_hspuneg:{n:'Wall handstand push-up negatives',q:'wall handstand push up negatives'}, c_hspu:{n:'Wall handstand push-ups',q:'wall handstand push up tutorial'},
+  c_dhspu:{n:'Deficit wall handstand push-ups',q:'deficit handstand push up parallettes'},
+  c_seatlift:{n:'Seated leg lifts (compression)',q:'seated pike leg lifts compression l sit'}, c_fslsit:{n:'Foot-supported L-sit',q:'foot supported l sit progression'},
+  c_1fslsit:{n:'One-foot-supported L-sit',q:'one leg supported l sit progression'}, c_tucklsit:{n:'Tuck L-sit',q:'tuck l sit tutorial'},
+  c_advtuck:{n:'Advanced tuck L-sit',q:'advanced tuck l sit'}, c_1lsit:{n:'One-leg L-sit',q:'one leg l sit progression',side:1}, c_lsit:{n:'L-sit',q:'l sit tutorial full'},
+  c_wallplank:{n:'Wall plank (feet up the wall)',q:'wall plank handstand progression beginner'}, c_ctw:{n:'Chest-to-wall handstand',q:'chest to wall handstand hold tutorial'},
+  c_ctwtap:{n:'Chest-to-wall shoulder taps',q:'chest to wall handstand shoulder taps'}, c_kickup:{n:'Handstand kick-ups',q:'handstand kick up tutorial beginner'},
+  c_heelpull:{n:'Heel pulls off the wall',q:'handstand heel pulls wall'}, c_freehs:{n:'Freestanding handstand',q:'freestanding handstand balance tutorial'},
+  c_frog:{n:'Frog stand',q:'frog stand calisthenics beginner'}, c_crow:{n:'Crow pose (bent arms)',q:'crow pose tutorial beginner'},
+  c_crane:{n:'Crane (straight arms)',q:'crane pose straight arm tutorial'}, c_tuckpl:{n:'Tuck planche hold',q:'tuck planche progression parallettes'},
+  c_shrimpa:{n:'Assisted shrimp squats',q:'assisted shrimp squat progression',side:1}, c_shrimp:{n:'Shrimp squats',q:'shrimp squat tutorial',side:1},
+  c_boxpistol:{n:'Box pistol squats (sit to the bench)',q:'box pistol squat progression',side:1}, c_apistol:{n:'Assisted pistol squats',q:'assisted pistol squat door frame',side:1},
+  c_pistol:{n:'Pistol squats',q:'pistol squat tutorial',side:1},
+  c_hang:{n:'Dead hang',q:'dead hang pull up bar beginner'}, c_scap:{n:'Scapula pull-ups',q:'scapular pull ups tutorial'}, c_pneg:{n:'Pull-up negatives',q:'pull up negatives beginner'},
+  c_pullup:{n:'Pull-ups',q:'pull up proper form'}, c_lpullup:{n:'L-sit pull-ups',q:'l sit pull ups'},
+  /* ---- mobility and strong knees ---- */
+  m_hipcars:{n:'Hip circles (controlled)',q:'hip CARs controlled articular rotations',side:1}, m_shcars:{n:'Shoulder circles (controlled)',q:'shoulder CARs controlled articular rotations',side:1},
+  m_9090:{n:'90/90 hip switches',q:'90 90 hip switch mobility'}, m_deepsq:{n:'Deep squat hold',q:'deep squat hold mobility'},
+  m_kneewall:{n:'Knee-to-wall ankle mobility',q:'knee to wall ankle dorsiflexion mobility',side:1}, m_openbook:{n:'Open book rotations',q:'open book thoracic rotation',side:1},
+  m_wallslide:{n:'Wall slides',q:'wall slides shoulder mobility'}, m_jeff:{n:'Jefferson curl (very light)',q:'jefferson curl beginner light',w:1},
+  m_spanish:{n:'Spanish squat (band behind knees)',q:'spanish squat resistance band knee'}, m_revnordic:{n:'Reverse Nordic (partial range)',q:'reverse nordic beginner partial range'},
+  m_poliquin:{n:'Heel-raised step-downs (knee strength)',q:'poliquin step up knee strength',side:1}, m_atg:{n:'Deep split squat (knee over toes)',q:'atg split squat beginner',side:1},
+  m_backwalk:{n:'Backward walking',q:'backward walking knee strength'}, m_slreach:{n:'Single-leg balance reach',q:'single leg balance reach star excursion',side:1},
+  m_wgs:{n:'World’s greatest stretch',q:'worlds greatest stretch',side:1}, m_catcow:{n:'Cat-cow',q:'cat cow spine mobility'},
+
   squat:{n:'Squats',v:'Squats.',q:'bodyweight squat proper form'},
   goblet:{n:'Goblet squats',v:'Goblet squats.',q:'dumbbell goblet squat form',w:1},
   sumo:{n:'Sumo squats',v:'Sumo squats.',q:'dumbbell sumo squat form',w:1},
@@ -96,6 +127,12 @@ export const EX = {
 };
 /* What you need for each exercise. Anything not listed: "Dumbbells" if it uses weights, else "Bodyweight". */
 export const GEAR = {
+  c_inclinepu:'Bench', c_elpike:'Bench', c_pikehold:'Bench', c_wallwalk:'Wall', c_hspuneg:'Wall', c_hspu:'Wall', c_dhspu:'Wall + parallettes (or sturdy books)',
+  c_fslsit:'Floor, two sturdy chairs, or parallettes', c_1fslsit:'Floor, two chairs, or parallettes', c_tucklsit:'Parallettes or two sturdy chairs', c_advtuck:'Parallettes or two sturdy chairs', c_1lsit:'Parallettes or two sturdy chairs', c_lsit:'Parallettes or two sturdy chairs',
+  c_wallplank:'Wall', c_ctw:'Wall', c_ctwtap:'Wall', c_heelpull:'Wall', c_tuckpl:'Parallettes (or floor)', c_boxpistol:'Bench', c_apistol:'Door frame or bench to hold',
+  c_hang:'Pull-up bar', c_scap:'Pull-up bar', c_pneg:'Pull-up bar', c_pullup:'Pull-up bar', c_lpullup:'Pull-up bar',
+  m_jeff:'One light dumbbell (on the bench)', m_spanish:'Long resistance band', m_wallslide:'Wall', m_kneewall:'Wall', m_poliquin:'A step or the bench edge',
+
   goblet:'One dumbbell', sumo:'One dumbbell', pulsesumo:'One dumbbell', split:'Dumbbells', bulgarian:'Dumbbells + bench',
   rlunge:'Dumbbells', wlunge:'Dumbbells', curtsy:'Dumbbells (or bodyweight)', rdl:'Dumbbells', sumodl:'Dumbbells', sldl:'One or two dumbbells',
   thrust:'Dumbbell + bench', bridge:'Bodyweight', slbridge:'Bodyweight', stepup:'Dumbbells + bench', calf:'Dumbbells',
@@ -143,6 +180,41 @@ export const PROGRAMS = [
    A:{title:'Lower Body', warm:'lower', ex:[ E('goblet',3,'8-10',75), SS(E('split',3,'8-10 each'),E('rlunge',3,'16')), E('rdl',3,'10',75), SS(E('thrust',3,'8'),E('bridge',3,'10')), E('calf',2,'15',45) ]},
    B:{title:'Upper Body', warm:'upper', ex:[ E('row1',3,'8-10 each',60), E('press',3,'10',60), SS(E('curl',3,'10'),E('hammer',3,'10')), SS(E('chest',3,'10'),E('kickback',3,'12')), E('lateral',2,'12',45) ]},
    C:{title:'Full Body & Core', warm:'full', ex:[ SS(E('goblet',3,'10'),E('press',3,'10')), E('renegade',3,'12-15',60), E('sumodl',3,'10-12',60), SS(E('deadbug',3,'10 each'),E('plank',3,'30 s')), E('russian',2,'20',45) ]}
+  }},
+ {id:'cali', e:'🤸‍♀️', name:'Calisthenics Foundations', weeks:6, level:'All levels', tag:'Bodyweight skills, step by step', isNew:true,
+  blurb:'Handstands, L-sits, push-ups, pistol squats and arm balances, each at your level. When you hit a target, step up the ladder in Progress → Skills. Mobility built in, for a body that moves well for life.', c:'sky',
+  days:{
+   A:{title:'Push & Balance', warm:'upper', ex:[ E('cali:handstand',3,'auto',60), E('cali:hspu',3,'auto',90), E('cali:push',3,'auto',90), E('cali:balance',3,'auto',60), E('m_wallslide',2,'10',30) ]},
+   B:{title:'Legs & Core', warm:'lower', ex:[ E('cali:legs',3,'auto',90), E('m_spanish',3,'30 s',45), E('cali:lsit',3,'auto',60), E('hollow',3,'20 s',45), E('m_deepsq',2,'45 s',30) ]},
+   C:{title:'Pull & Full Body', warm:'full', ex:[ E('cali:pull',3,'auto',90), E('cali:push',3,'auto',90), E('cali:legs',3,'auto',90), E('cali:lsit',2,'auto',60), E('m_9090',2,'8',30) ]}
+  }},
+ {id:'skill_hs', e:'🙃', name:'Handstand & Push Focus', weeks:3, level:'All levels', tag:'A 3-week skill push', isNew:true,
+  blurb:'Three weeks of extra handstand, handstand push-up and push-up work at your level, then go back to your usual program with the 5-minute skill block.', c:'lilac',
+  days:{
+   A:{title:'Handstand Strength', warm:'upper', ex:[ E('cali:handstand',4,'auto',60), E('cali:hspu',4,'auto',90), E('m_wallslide',2,'10',30), E('plank',3,'40 s',45) ]},
+   B:{title:'Push Power', warm:'upper', ex:[ E('cali:push',4,'auto',90), E('cali:hspu',3,'auto',90), E('cali:balance',3,'auto',60), E('m_shcars',2,'5 each',20) ]},
+   C:{title:'Balance & Control', warm:'full', ex:[ E('cali:handstand',4,'auto',60), E('cali:balance',4,'auto',60), E('cali:push',3,'auto',90), E('hollow',3,'20 s',45) ]}
+  }},
+ {id:'skill_core', e:'🪑', name:'L-sit & Core Focus', weeks:3, level:'All levels', tag:'A 3-week skill push', isNew:true,
+  blurb:'Compression strength, hip flexors and a strong midline, for the L-sit and beyond.', c:'peach',
+  days:{
+   A:{title:'Compression', warm:'core', ex:[ E('cali:lsit',4,'auto',60), E('c_seatlift',3,'10',45), E('hollow',3,'25 s',45), E('m_9090',2,'8',30) ]},
+   B:{title:'Midline Strength', warm:'core', ex:[ E('cali:lsit',4,'auto',60), E('flutter',3,'30 s',45), E('copenhagen',3,'15 s each',45), E('m_catcow',2,'8',20) ]},
+   C:{title:'Hold Everything', warm:'full', ex:[ E('cali:lsit',3,'auto',60), E('cali:handstand',3,'auto',60), E('hollow',3,'30 s',45), E('m_deepsq',2,'45 s',30) ]}
+  }},
+ {id:'skill_legs', e:'🦵', name:'Pistol & Strong Knees', weeks:4, level:'All levels', tag:'A 4-week strength and knee push', isNew:true,
+  blurb:'Single-leg strength, knee-friendly loading and ankle mobility, building towards pistol squats and knees that cope with life.', c:'lime',
+  days:{
+   A:{title:'Single-leg Strength', warm:'lower', ex:[ E('cali:legs',4,'auto',90), E('m_poliquin',3,'10 each',45), E('m_kneewall',2,'10 each',20), E('tibraise',3,'15',30) ]},
+   B:{title:'Knee Armour', warm:'lower', ex:[ E('m_spanish',4,'30 s',45), E('m_atg',3,'8 each',60), E('m_revnordic',3,'6',60), E('m_backwalk',2,'40 s',30) ]},
+   C:{title:'Balance & Control', warm:'lower', ex:[ E('cali:legs',3,'auto',90), E('m_slreach',3,'6 each',30), E('airplane',3,'5 each',45), E('m_deepsq',2,'45 s',30) ]}
+  }},
+ {id:'mobility', e:'🌀', name:'Mobility Reset', weeks:2, level:'All levels', tag:'A 2-week mobility push', isNew:true,
+  blurb:'Two weeks of joint-by-joint mobility and strength through range: hips, knees, ankles, spine and shoulders. Gentle but active.', c:'lilac',
+  days:{
+   A:{title:'Hips & Knees', warm:'lower', ex:[ E('m_hipcars',2,'5 each',20), E('m_9090',3,'8',30), E('m_deepsq',3,'45 s',30), E('m_kneewall',2,'10 each',20), E('m_spanish',3,'30 s',45), E('m_poliquin',3,'8 each',45) ]},
+   B:{title:'Spine & Shoulders', warm:'upper', ex:[ E('m_shcars',2,'5 each',20), E('m_catcow',2,'10',20), E('m_openbook',2,'8 each',20), E('m_wallslide',3,'10',30), E('m_jeff',3,'6',45), E('pullapart',3,'15',30) ]},
+   C:{title:'Full-body Flow', warm:'full', ex:[ E('m_wgs',2,'4 each',20), E('cossack',3,'6 each',45), E('m_atg',3,'6 each',45), E('airplane',2,'5 each',30), E('m_slreach',2,'6 each',30), E('m_backwalk',2,'45 s',30) ]}
   }},
  {id:'hybrid', e:'⚡', name:'Hybrid Strong', weeks:6, level:'Intermediate', tag:'Strength + conditioning', isNew:true,
   blurb:'Inspired by hybrid training coaches like Kelly Matthews: heavy strength work first, then a short, sharp conditioning finish. Pair it with your steady runs for the cardio side.', c:'peach',
@@ -303,9 +375,33 @@ export function alternativesFor(id, works, max=8){
   const cardio = new Set(['skip','knees','jacks','climber','squatjump','burpee','modburpee','skater']);   // only swap cardio for cardio
   return out.filter(k => cardio.has(id) === cardio.has(k)).slice(0, max);
 }
+/* =====================================================================
+   CALISTHENICS LADDERS: each skill goes from Foundations to Advanced.
+   Your level is saved per person; "cali:<skill>" in a program uses your level.
+   ===================================================================== */
+const L = (id, reps, tier) => ({id, reps, tier});
+export const CALI = {
+  push:{name:'Push-up', e:'💪', goal:'One-arm push-up progressions', levels:[L('c_wallpu','12','Foundations'),L('c_inclinepu','10','Foundations'),L('kpushup','10','Beginner'),L('pushup','8','Beginner'),L('c_diamond','8','Intermediate'),L('c_archer','6 each','Intermediate'),L('c_ppp','8','Advanced'),L('c_oapu','5 each','Advanced')]},
+  hspu:{name:'Handstand push-up', e:'🙃', goal:'Wall handstand push-ups', levels:[L('c_pikepu','8','Foundations'),L('c_pikehold','30 s','Foundations'),L('c_elpike','8','Beginner'),L('c_wallwalk','3','Beginner'),L('c_hspuneg','4','Intermediate'),L('c_hspu','3','Intermediate'),L('c_hspu','6','Advanced'),L('c_dhspu','4','Advanced')]},
+  lsit:{name:'L-sit', e:'🪑', goal:'A full L-sit', levels:[L('c_seatlift','10','Foundations'),L('c_fslsit','20 s','Foundations'),L('c_1fslsit','15 s each','Beginner'),L('c_tucklsit','15 s','Beginner'),L('c_advtuck','15 s','Intermediate'),L('c_1lsit','10 s each','Intermediate'),L('c_lsit','10 s','Advanced'),L('c_lsit','20 s','Advanced')]},
+  handstand:{name:'Handstand', e:'🤸‍♀️', goal:'A freestanding handstand', levels:[L('c_wallplank','30 s','Foundations'),L('c_ctw','20 s','Foundations'),L('c_ctw','45 s','Beginner'),L('c_ctwtap','10','Beginner'),L('c_kickup','8','Intermediate'),L('c_heelpull','6','Intermediate'),L('c_freehs','10 s','Advanced'),L('c_freehs','30 s','Advanced')]},
+  balance:{name:'Arm balance', e:'🐦', goal:'Crane, then a tuck planche', levels:[L('c_frog','15 s','Foundations'),L('c_frog','30 s','Beginner'),L('c_crow','15 s','Beginner'),L('c_crow','30 s','Intermediate'),L('c_crane','10 s','Intermediate'),L('c_tuckpl','10 s','Advanced')]},
+  legs:{name:'Pistol squat', e:'🦵', goal:'Pistol squats', levels:[L('squat','15','Foundations'),L('bulgarian','10 each','Foundations'),L('c_shrimpa','6 each','Beginner'),L('c_boxpistol','6 each','Beginner'),L('c_shrimp','6 each','Intermediate'),L('c_apistol','6 each','Intermediate'),L('c_pistol','3 each','Advanced'),L('c_pistol','6 each','Advanced')]},
+  pull:{name:'Pull-up', e:'🧗‍♀️', goal:'Pull-ups', bar:true, levels:[L('c_hang','30 s','Foundations'),L('c_scap','8','Foundations'),L('c_pneg','4','Beginner'),L('c_pullup','1','Beginner'),L('c_pullup','5','Intermediate'),L('c_pullup','8','Intermediate'),L('c_lpullup','5','Advanced')]}
+};
+let CALI_STATE = {levels:{}, bar:false};
+export function setCaliState(levels, equip){ CALI_STATE = {levels: levels || {}, bar: !!(equip && equip.bar)}; }
+export function caliLevel(skill){ const c = CALI[skill]; if(!c) return null; const i = Math.max(0, Math.min(c.levels.length - 1, +(CALI_STATE.levels[skill] || 0))); return {...c.levels[i], index:i, count:c.levels.length}; }
+function resolveCali(it){
+  const skill = it.id.slice(5), lv = caliLevel(skill);
+  if(!lv) return null;
+  if(CALI[skill].bar && !CALI_STATE.bar) return {...it, id:'row1', reps:'10 each', cali:skill, note:'No pull-up bar yet, so single-arm rows build the same pulling muscles.'};
+  return {...it, id:lv.id, reps:lv.reps, cali:skill, note:`${CALI[skill].name} ladder · ${lv.tier} (step ${lv.index + 1} of ${lv.count})`};
+}
 export function sessionFor(base, week){
   const w = ((week-1) % 4 + 4) % 4, round = Math.floor((week-1) / 4) + 1, style = WEEK_STYLES[w], used = new Set();
-  const conv = it => { const id = w === 0 && round === 1 ? it.id : pick(it.id, w === 0 ? 3 : w, used, round); if(w === 0 && round === 1) used.add(it.id);
+  const conv = it => { if(String(it.id).startsWith('cali:')){ const r = resolveCali(it); return r ? {...r, sets: Math.min(5, it.sets + (round > 1 ? 1 : 0)), rest: snapRest(it.rest || 90)} : it; }
+    const id = w === 0 && round === 1 ? it.id : pick(it.id, w === 0 ? 3 : w, used, round); if(w === 0 && round === 1) used.add(it.id);
     const sets = Math.min(5, it.sets + style.sets + (round > 1 ? 1 : 0));
     const reps = fitReps(id, style.reps(String(it.reps)), w);
     return {...it, id, sets, reps, rest: snapRest((it.rest||60) * (style.rest||1))}; };
@@ -397,9 +493,9 @@ export const ROUTINES = {
 /* Warm-ups and cool-downs change every workout: each is picked from a pool using the
    date and session, so the same mix rarely comes round twice in a row. */
 export const WARM_POOL = {
-  lower:['squat','bridge','hydrant','bandwalk','clam','donkey','birddog','bandsquat'],
-  upper:['pullapart','kpushup','birddog','deadbug','bandrow','plank','halo','climber'],
-  full:['jacks','squat','birddog','deadbug','skip','knees','bridge','climber'],
+  lower:['squat','bridge','hydrant','bandwalk','clam','donkey','birddog','bandsquat','m_hipcars','m_kneewall','m_9090','m_deepsq'],
+  upper:['pullapart','kpushup','birddog','deadbug','bandrow','plank','halo','climber','m_shcars','m_openbook','m_wallslide','m_catcow'],
+  full:['jacks','squat','birddog','deadbug','skip','knees','bridge','climber','m_wgs','m_hipcars','m_9090','m_catcow'],
   core:['birddog','deadbug','bridge','plank','heeltap','sideplank','flutter']
 };
 export const COOL_POOL = {

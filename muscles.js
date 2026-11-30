@@ -12,6 +12,23 @@ export const NAMES = {
 
 // [main muscles], [supporting muscles]
 export const WORKS = {
+  c_wallpu:[['chest','triceps'],['shoulders','abs']], c_inclinepu:[['chest','triceps'],['shoulders','abs']], c_diamond:[['triceps','chest'],['shoulders','abs']],
+  c_archer:[['chest','triceps'],['shoulders','abs']], c_ppp:[['shoulders','chest'],['triceps','abs','forearms']], c_oapu:[['chest','triceps'],['shoulders','obliques','abs']],
+  c_pikepu:[['shoulders','triceps'],['chest','traps']], c_elpike:[['shoulders','triceps'],['chest','traps']], c_pikehold:[['shoulders'],['triceps','abs','traps']],
+  c_wallwalk:[['shoulders','abs'],['triceps','traps']], c_hspuneg:[['shoulders','triceps'],['traps','abs']], c_hspu:[['shoulders','triceps'],['traps','abs']], c_dhspu:[['shoulders','triceps'],['traps','abs']],
+  c_seatlift:[['abs'],['quads','obliques']], c_fslsit:[['abs','triceps'],['quads','shoulders']], c_1fslsit:[['abs','triceps'],['quads','shoulders']], c_tucklsit:[['abs','triceps'],['shoulders','lats']],
+  c_advtuck:[['abs','triceps'],['shoulders','lats']], c_1lsit:[['abs','quads'],['triceps','shoulders']], c_lsit:[['abs','quads'],['triceps','shoulders','lats']],
+  c_wallplank:[['shoulders','abs'],['triceps','traps']], c_ctw:[['shoulders','abs'],['triceps','traps']], c_ctwtap:[['shoulders','abs'],['triceps','obliques']],
+  c_kickup:[['shoulders'],['abs','triceps']], c_heelpull:[['shoulders','abs'],['forearms','triceps']], c_freehs:[['shoulders','abs'],['forearms','traps']],
+  c_frog:[['shoulders','forearms'],['abs','triceps']], c_crow:[['shoulders','abs'],['triceps','forearms']], c_crane:[['shoulders','abs'],['triceps','forearms']], c_tuckpl:[['shoulders','abs'],['chest','forearms','triceps']],
+  c_shrimpa:[['quads','glutes'],['hamstrings','calves']], c_shrimp:[['quads','glutes'],['hamstrings','calves']], c_boxpistol:[['quads','glutes'],['adductors','abs']],
+  c_apistol:[['quads','glutes'],['adductors','calves']], c_pistol:[['quads','glutes'],['adductors','calves','abs']],
+  c_hang:[['forearms','lats'],['shoulders']], c_scap:[['lats','traps'],['forearms']], c_pneg:[['lats','biceps'],['reardelts','forearms']], c_pullup:[['lats','biceps'],['reardelts','forearms','abs']], c_lpullup:[['lats','abs'],['biceps','quads']],
+  m_hipcars:[['glutes','adductors'],['abs']], m_shcars:[['shoulders'],['reardelts','traps']], m_9090:[['glutes','adductors'],['obliques']], m_deepsq:[['quads','glutes'],['calves','adductors']],
+  m_kneewall:[['calves'],['quads']], m_openbook:[['obliques'],['chest','shoulders']], m_wallslide:[['shoulders','traps'],['reardelts']], m_jeff:[['hamstrings','lowerback'],['glutes']],
+  m_spanish:[['quads'],['glutes']], m_revnordic:[['quads'],['abs']], m_poliquin:[['quads'],['glutes','calves']], m_atg:[['quads','glutes'],['hamstrings','calves']],
+  m_backwalk:[['quads','calves'],['glutes']], m_slreach:[['glutes'],['quads','calves','abs']], m_wgs:[['glutes','hamstrings'],['obliques','shoulders']], m_catcow:[['lowerback','abs'],['traps']],
+
   squat:[['quads','glutes'],['adductors','abs']], goblet:[['quads','glutes'],['abs','adductors']],
   sumo:[['adductors','glutes'],['quads']], pulsesumo:[['adductors','glutes'],['quads']],
   split:[['quads','glutes'],['hamstrings']], bulgarian:[['quads','glutes'],['hamstrings']],

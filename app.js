@@ -169,6 +169,7 @@ window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g){ e.preventDefault(); go(g.dataset.go); } });
 
 function render(){
+  P.setCaliState(S.cali || {}, {bar: !!S.hasBar});
   if(!user) return;
   applyLook(); if(view==='cycle' && !cycleOn()) view = 'today';
   VIEWS.forEach(v => { $('#v-'+v).hidden = v!==view; });
@@ -295,6 +296,8 @@ document.addEventListener('click', async e => {
   if(d.exstats){ return exStatsSheet(d.exstats); }
   if(d.allex){ return allExercisesSheet(); }
   if(d.runmode){ runMode = d.runmode; return render(); }
+  if(d.skill){ return skillSheet(d.skill); }
+  if(d.skillset){ return skillSettingsSheet(); }
   if(t.id==='mAdd') return addMetricsSheet();
   if(t.id==='mChoose') return chooseMetricsSheet();
 });
@@ -376,6 +379,17 @@ function startStrength(x){
   const seed = P.daySeed(TODAY(), x.slot), warm = P.warmFor(sess.warm||'full', seed).map(([id, secs]) => [id, P.EX[id] && P.EX[id].side ? 20 : secs]);
   if(sess.warmItems) sess.warmItems.forEach(it => steps.push({type:'timed', warm:true, id:it.id, secs:it.secs, sides:it.sides, note:it.note, rest:10}));
   else warm.forEach(([id,s]) => { const sid = swap(id,gentle); steps.push({type:'timed', warm:true, id:sid, secs:s, sides: !!(P.EX[sid] && P.EX[sid].side), rest:10}); });
+  // 5-minute calisthenics skill practice: two skills at your level, rotating each workout
+  const isCaliProgram = sess.ex.some(b => (b.ss || [b]).some(i => i.cali));
+  if(skillBlockOn() && !isCaliProgram && !sess.warmItems){
+    const focus = (S.skillFocus && S.skillFocus.length ? S.skillFocus : ['handstand','lsit','push','legs']).filter(k => P.CALI[k] && (!P.CALI[k].bar || S.hasBar));
+    const n = logs.filter(l => l.kind === 'strength').length;
+    [focus[n % focus.length], focus[(n + 1) % focus.length]].filter((k, i, a) => k && a.indexOf(k) === i).forEach(k => {
+      const lv = P.caliLevel(k), timed = isTimed(lv.reps);
+      for(let r = 1; r <= 2; r++) steps.push({type: timed ? 'hold' : 'set', skill:true, id:lv.id, round:r, sets:2, reps:lv.reps, secs: timed ? secsOf(lv.reps) : 0, sides: timed && /each/.test(lv.reps),
+        note:`Skill practice · ${P.CALI[k].name} ladder, ${lv.tier} (step ${lv.index+1} of ${lv.count})`, rest:45});
+    });
+  }
   sess.ex.forEach((b, bi) => {
     const items = (b.ss || [b]).map(i => ({...i, id:swap(i.id, gentle), sets: gentle ? Math.max(2, i.sets-1) : i.sets}));
     const rounds = Math.max(...items.map(i=>i.sets));
@@ -914,6 +928,36 @@ function calendarSheet(ym){
 }
 
 /* =====================================================================
+   CALISTHENICS SKILLS: your level on each ladder, and the 5-minute skill block
+   ===================================================================== */
+const skillBlockOn = () => S.skillBlock !== undefined ? !!S.skillBlock : look() !== 'dark';
+function skillsHTML(){
+  return `<h2>Calisthenics skills 🤸‍♀️ <small><button class="link" style="border:0;background:none;padding:0" type="button" data-skillset="1">Settings</button></small></h2>
+    <div class="card">${Object.entries(P.CALI).filter(([k,c]) => !c.bar || S.hasBar).map(([k,c]) => { const lv = P.caliLevel(k);
+      return `<button type="button" class="item" data-skill="${k}" style="padding:10px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit">
+        <span class="ic c-lilac" style="width:34px;height:34px;font-size:17px">${c.e}</span><span><b style="font-size:15px">${esc(c.name)}</b><span class="s">${esc(lv.tier)} · ${esc(nameOf(lv.id))} · ${esc(P.repsLabel(lv.id, lv.reps))}</span></span>
+        <span style="display:flex;gap:3px" aria-label="Step ${lv.index+1} of ${lv.count}">${c.levels.map((_,i) => `<i style="width:7px;height:7px;border-radius:50%;background:${i <= lv.index ? 'var(--btn)' : 'var(--line)'};display:block"></i>`).join('')}</span></button>`; }).join('')}
+    <p class="note" style="margin:10px 0 0">${skillBlockOn() ? '5-minute skill practice is on: two skills at your level after each warm-up.' : 'The 5-minute skill block is off.'} Tap a skill to change your level.</p></div>`;
+}
+function skillSheet(k){
+  const c = P.CALI[k], lv = P.caliLevel(k), tiers = [...new Set(c.levels.map(l => l.tier))];
+  openSheet(`${c.e} ${c.name}`, `<p class="note" style="margin-top:0">Goal: ${esc(c.goal)}. When you can do the target with good form, move up a step. Ready for a different level? Just choose it.</p>
+    ${tiers.map(t => `<h3 style="margin:14px 0 6px">${t}</h3><div class="card">${c.levels.map((l,i) => l.tier !== t ? '' : `<div class="prrow"><span><b>${i===lv.index ? '✓ ' : ''}${esc(nameOf(l.id))}</b><span class="s">Target: ${esc(P.repsLabel(l.id, l.reps))} · ${watchLink(l.id)}</span></span>${i===lv.index ? '<span class="chip">Your level</span>' : `<button class="btn soft" type="button" data-setlevel="${k}|${i}" style="padding:7px 12px">${i > lv.index ? 'Move up' : 'Use this'}</button>`}</div>`).join('')}</div>`).join('')}`, b => {
+    b.querySelectorAll('[data-setlevel]').forEach(x => x.onclick = () => { const [sk, i] = x.dataset.setlevel.split('|'); const cali = {...(S.cali||{}), [sk]: +i}; S.cali = cali; metaSave({cali}); P.setCaliState(cali, {bar: !!S.hasBar}); render(); skillSheet(sk); toast(`${P.CALI[sk].name}: ${P.CALI[sk].levels[+i].tier} level ✓`); });
+  });
+}
+function skillSettingsSheet(){
+  const focus = S.skillFocus && S.skillFocus.length ? S.skillFocus : ['handstand','lsit','push','legs'];
+  openSheet('Skill practice settings', `<div class="prrow"><span><b>5-minute skill block in every workout</b><span class="s">Two skills at your level, straight after the warm-up</span></span><button class="btn ${skillBlockOn()?'':'soft'}" type="button" id="skOn">${skillBlockOn() ? 'On' : 'Off'}</button></div>
+    <h3 style="margin:16px 0 6px">Skills to practise</h3><div class="chips">${Object.entries(P.CALI).filter(([k,c]) => !c.bar || S.hasBar).map(([k,c]) => `<button class="chip" type="button" data-focus="${k}" aria-pressed="${focus.includes(k)}">${c.e} ${esc(c.name)}</button>`).join('')}</div>
+    <h3 style="margin:16px 0 6px">Equipment</h3><div class="prrow"><span><b>I have a pull-up bar</b><span class="s">Adds the pull-up ladder; until then, rows stand in</span></span><button class="btn ${S.hasBar?'':'soft'}" type="button" id="skBar">${S.hasBar ? 'Yes' : 'No'}</button></div>`, b => {
+    b.querySelector('#skOn').onclick = () => { S.skillBlock = !skillBlockOn(); metaSave({skillBlock:S.skillBlock}); skillSettingsSheet(); render(); };
+    b.querySelector('#skBar').onclick = () => { S.hasBar = !S.hasBar; metaSave({hasBar:S.hasBar}); skillSettingsSheet(); render(); };
+    b.querySelectorAll('[data-focus]').forEach(x => x.onclick = () => { let f = new Set(focus); f.has(x.dataset.focus) ? f.delete(x.dataset.focus) : f.add(x.dataset.focus); if(!f.size) return toast('Keep at least one skill.'); S.skillFocus = [...f]; metaSave({skillFocus:S.skillFocus}); skillSettingsSheet(); render(); });
+  });
+}
+
+/* =====================================================================
    EXERCISE STATS (like Hevy): graphs, personal records, set records, history
    ===================================================================== */
 const e1rm = (w, r) => r > 0 ? (r === 1 ? w : w * (1 + r / 30)) : 0;          // Epley estimate
@@ -1238,6 +1282,7 @@ function renderProgress(){
     ${consistencyHTML()}
     ${runningHTML()}
     <h2>Sessions per month</h2><div class="card"><div class="bars">${months.map((m,i)=>`<div><b style="color:var(--ink)">${counts[i]}</b><i class="c-${cols[i]}" style="height:${Math.max(6,counts[i]/max*100)}px"></i>${F.MONTHS[+m.slice(5)-1].slice(0,3)}</div>`).join('')}</div></div>
+    ${skillsHTML()}
     <h2>Personal bests 🎉 <small><button class="link" style="border:0;background:none;padding:0" type="button" data-allex="1">All exercises</button></small></h2>${pbs.length ? `<div class="card">${pbs.map(([id,v])=>`<button type="button" class="item" data-exstats="${id}" style="padding:9px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit"><span class="ic c-pink" style="width:32px;height:32px;font-size:15px">🏋️</span><span><b style="font-size:15px">${esc((P.EX[id]||{n:id}).n)}</b><span class="s">${(() => { const h = exHistory(id); const first = h.find(x=>x.heaviest>0); return first && first.heaviest < v ? `+${Math.round((v-first.heaviest)*10)/10} kg since ${esc(niceDate(first.date, true))}` : 'Tap for graphs and records'; })()}</span></span><span style="display:flex;align-items:center;gap:8px">${miniLine(exHistory(id).map(x=>x.heaviest).filter(Boolean).slice(-12))}<b>${v} kg ›</b></span></button>`).join('')}</div>` : '<p class="empty">Log your weights in a workout and your bests show up here.</p>'}
     <h2>Recent</h2>${recent.length ? `<div class="card">${recent.map(l=>`<div class="item"><span class="ic ${l.kind==='run'?'c-lime':l.kind==='stretch'?'c-lilac':l.kind==='finisher'?'c-peach':'c-pink'}">${l.kind==='run'?'🏃‍♀️':l.kind==='stretch'?'🌿':l.kind==='finisher'?'🔥':l.manual?'✨':'💪'}</span><span><b>${esc(P.eventTitle(l))}</b><span class="s">${esc(l.date)} · ${l.calId?'📅 in your calendar':l.pendingCal?'waiting for calendar':''}</span></span><button class="btn soft" type="button" data-undo="${l.id}">Remove</button></div>`).join('')}</div>` : '<p class="empty">Nothing logged yet.</p>'}
     ${(S.history||[]).length ? `<h2>Programs finished</h2><div class="card">${S.history.map(h=>{ const p=P.program(h.id); return `<div class="item"><span class="ic c-${p.c}">${p.e}</span><span><b>${esc(p.name)}</b><span class="s">${esc(h.start)} to ${esc(h.end)}</span></span><span></span></div>`; }).join('')}</div>` : ''}`;
