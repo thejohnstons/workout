@@ -454,7 +454,12 @@ export const STRETCH = {
   kneeChest:{n:'Knees to chest',q:'knees to chest stretch lower back'}, ankle:{n:'Kneeling ankle and shin stretch',q:'kneeling shin stretch ankle'},
   crossArm:{n:'Cross-body shoulder stretch',q:'cross body shoulder stretch',side:1}, tricepSt:{n:'Overhead triceps stretch',q:'overhead tricep stretch',side:1},
   wrist:{n:'Wrist and forearm stretch',q:'wrist forearm stretch'}, seatedTwist:{n:'Seated spinal twist',q:'seated spinal twist stretch',side:1},
-  starfish:{n:'Lying full-body stretch',q:'lying full body stretch reach'}, standSide:{n:'Standing side stretch',q:'standing side bend stretch',side:1}
+  starfish:{n:'Lying full-body stretch',q:'lying full body stretch reach'}, standSide:{n:'Standing side stretch',q:'standing side bend stretch',side:1},
+  /* dynamic pre-run moves: keep moving, don't hold */
+  ankcirc:{n:'Ankle circles',q:'ankle circles warm up running',side:1}, legswingF:{n:'Leg swings, front to back',q:'leg swings front to back running warm up',side:1},
+  legswingS:{n:'Leg swings, side to side',q:'lateral leg swings running warm up',side:1}, hipgate:{n:'Open and close the gate (hip circles)',q:'open the gate close the gate hip warm up'},
+  lungetwist:{n:'Walking lunges with a twist',q:'walking lunge with twist warm up'}, highknees:{n:'High knees (gentle)',q:'high knees running drill'},
+  buttkicks:{n:'Butt kicks',q:'butt kicks running drill'}, askips:{n:'A-skips',q:'a skips running drill beginner'}, pogo:{n:'Ankle hops (pogos)',q:'pogo hops runners'}
 };
 /* Deep stretch, different every time: a mix from each area (about 25 minutes), seeded by the date. */
 const DEEP_AREAS = {
@@ -488,7 +493,8 @@ export const ROUTINES = {
   night:{name:'10-minute wind-down', e:'🌙', mins:10, list:[['child',60],['catcow',45],['fig4',40],['ham',40],['twist',40],['happy',40],['neckcloud',120]]},
   roll:{name:'Foam roller reset', e:'🧽', mins:7, list:[['rollquad',60],['rollglute',45],['rollit',30],['rollcalf',40],['rollback',60]]},
   deep:{name:'Deep full-body stretch', e:'🌿', mins:25, list:[['catcow',60],['child',60],['thread',45],['dog',60],['lowlunge',60],['pigeon',75],['quad',40],['calfs',40],['fold',60],['butterfly',60],['frog',60],['sphinx',60],['ham',50],['fig4',50],['twist',50],['chestst',45],['neck',30],['sidebend',40],['wall',90]]},
-  post:{name:'5-minute post-run', e:'🏃‍♀️', mins:5, list:[['quad',40],['calfs',40],['lowlunge',40],['ham',35],['fig4',35]]}
+  post:{name:'5-minute post-run', e:'🏃‍♀️', mins:5, list:[['quad',40],['calfs',40],['lowlunge',40],['ham',35],['fig4',35]]},
+  prerun:{name:'5-minute pre-run warm-up', e:'⚡', mins:5, dynamic:true, list:[['ankcirc',15],['legswingF',20],['legswingS',20],['hipgate',30],['lungetwist',35],['highknees',25],['buttkicks',25],['askips',25],['pogo',20]]}
 };
 /* Warm-ups and cool-downs change every workout: each is picked from a pool using the
    date and session, so the same mix rarely comes round twice in a row. */

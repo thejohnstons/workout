@@ -195,6 +195,7 @@ function renderToday(){
   if(pending && S.calendarId) html += `<div class="banner"><span>📅 ${pending} workout${pending>1?'s':''} waiting to go in your Exercise calendar.</span><button class="btn" id="syncNow" type="button">Add now</button></div>`;
   html += `<h1>${h<12?'Good morning':h<17?'Good afternoon':'Good evening'}${first?', '+esc(first):''}! 👋</h1>
     <p class="sub">${S.program && wk>=1 && wk<=p.weeks ? `Week ${wk} of ${esc(p.name)}` : 'No program running'}${rw && rw<=P.RUN_PLAN.length ? ` · run week ${rw} of ${P.RUN_PLAN.length}` : ''}</p>
+    ${missedCardHTML()}
     <div class="row" style="margin-bottom:12px">${cycleChip()}${pw && pw.mode!=='none' ? `<button class="chip" id="pwChange" type="button" style="border:0">${pw.mode==='pause'?'🛋️ Paused':'🌸 Gentle'} this week · change</button>` : ''}</div>`;
   // week strip
   const mon = P.monday(date);
@@ -211,16 +212,17 @@ function renderToday(){
     const d = isDone(date, x.key);
     if(x.kind==='strength'){
       const c = x.period ? 'c-peach' : 'c-'+(P.program(S.program).c||'pink');
-      html += `<div class="tint ${c} hero" style="margin-top:12px"><div class="mm-float">${muscleBlock(sessionIds(x.session), 104, false)}</div><p class="kicker">${x.period?'Period week':'Today'}</p><p class="big">${esc(x.title)}</p>
+      html += `<div class="tint ${c} hero" style="margin-top:12px"><div class="mm-float">${muscleBlock(sessionIds(x.session), 104, false)}</div><p class="kicker">${x.period?'Period week':'Today'}</p><p class="big"><button type="button" class="ovt" data-overview="${x.key}|${date}" aria-label="See the full ${esc(x.title)} workout">${esc(x.title)} <span aria-hidden="true">›</span></button></p>
         <p class="muted" style="margin:0 0 10px">${esc((x.session.ex||[]).map(b => (b.ss||[b]).map(i=>P.EX[i.id].n).join(' + ')).slice(0,3).join(' · '))}${x.session.ex.length>3?' and more':''}</p>
         <div class="row" style="margin-bottom:12px">${x.session.style?`<span class="chip">✨ ${esc(x.session.style)}</span>`:''}<span class="chip">⏱ about ${estMins(x.session)} min</span>${x.gentle?'<span class="chip">🌸 Gentler version</span>':''}${x.week?`<span class="chip">Week ${x.week}</span>`:''}</div>
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done${logs.filter(l=>l.date===date && l.planKey===x.key).length>1 ? ' ×'+logs.filter(l=>l.date===date && l.planKey===x.key).length : ''}</span><button class="btn soft" type="button" data-start="${x.key}">↻ Do another session</button><button class="btn soft" type="button" data-fin="1">➕ Add a finisher</button><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
-            : `<div class="row"><button class="btn" type="button" data-start="${x.key}">▶ Start workout</button><button class="btn soft" type="button" data-quick="${x.key}">Mark done</button></div>`}</div>`;
+            : `<div class="row"><button class="btn" type="button" data-start="${x.key}">▶ Start workout</button><button class="btn soft" type="button" data-overview="${x.key}|${date}">👀 Overview</button><button class="btn soft" type="button" data-quick="${x.key}">Mark done</button></div>`}</div>`;
     } else if(x.kind==='run'){
       const next = nextRunKm(), note = P.RUN_NOTES[(x.week||1)-1];
       html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">Run · week ${x.week}</p><p class="big">${next.km} km easy</p><p class="muted" style="margin:0 0 10px">${esc(next.why || note || 'Chatty pace. Walk breaks are welcome.')}</p>
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ ${esc(P.eventTitle(d))}</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
-            : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button></div>`}</div>`;
+            : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button></div>
+               ${runExtrasHTML()}`}</div>`;
     } else if(x.kind==='stretch'){
       const vidTurn = deepThisWeek() % 2 === 1;   // alternate: app stretch first, a video the second time
       html += `<div class="tint c-sky" style="margin-top:12px"><p class="kicker">Deep stretch · ${deepThisWeek()} of 2 this week</p><p class="big">${vidTurn ? 'Video stretch day' : 'App stretch day'}</p><p class="muted" style="margin:0 0 10px">${vidTurn ? 'Pick a Mady Morrison stretch for wherever you feel tight, then mark it done.' : 'About 25 minutes, all over, and different every time.'}</p>
@@ -249,6 +251,39 @@ function renderToday(){
 }
 function isPeriodDay(d){ return cycleOn() && periods.some(p => d >= p.start && d < P.addDays(p.start, p.days||5)); }
 function deepThisWeek(){ const m = thisWeek(); return logs.filter(l => l.planKey==='deep' && P.monday(l.date)===m).length; }
+/* Missed a week? Repeat it: moves the program (or run plan) start back by a week,
+   so this week picks up where you left off instead of jumping ahead. */
+function shiftWeek(which, days){
+  const upd = {};
+  if(which !== 'run' && S.programStart) upd.programStart = P.addDays(S.programStart, days);
+  if(which !== 'program' && S.runStart) upd.runStart = P.addDays(S.runStart, days);
+  Object.assign(S, upd); metaSave(upd); render();
+}
+function missedLastWeek(){
+  const lastMon = P.addDays(P.monday(TODAY()), -7), days = [0,1,2,3,4,5,6].map(i => P.addDays(lastMon, i));
+  if((S.skipChecked||{})[lastMon]) return null;
+  const inWeek = l => l.date >= lastMon && l.date < P.monday(TODAY());
+  let strength = 0, strengthDone = logs.filter(l => inWeek(l) && l.kind==='strength').length, run = false;
+  days.forEach(d => P.planFor(S, d).forEach(x => { if(x.kind==='strength') strength++; if(x.kind==='run' && !x.optional) run = true; }));
+  const runDone = logs.some(l => inWeek(l) && l.kind==='run');
+  const missStrength = strength > 0 && strengthDone === 0 && P.programWeek(S, lastMon) >= 1;
+  const missRun = run && !runDone;
+  return missStrength || missRun ? {lastMon, missStrength, missRun} : null;
+}
+function missedCardHTML(){
+  const m = missedLastWeek(); if(!m) return '';
+  const what = m.missStrength && m.missRun ? 'workouts or run' : m.missRun ? 'run' : 'workouts';
+  return `<div class="tint c-peach" style="margin:0 0 14px"><p class="kicker">Missed last week?</p><p style="margin:0 0 10px">No ${what} were logged last week. Repeat that week so you pick up where you left off, rather than jumping ahead. (Life happens! 💛)</p>
+    <div class="row">${m.missRun && S.runStart ? `<button class="btn" type="button" data-repeat="run">Repeat the run week</button>` : ''}${m.missStrength ? `<button class="btn${m.missRun ? ' soft' : ''}" type="button" data-repeat="program">Repeat the workout week</button>` : ''}${m.missRun && m.missStrength && S.runStart ? `<button class="btn soft" type="button" data-repeat="both">Repeat both</button>` : ''}<button class="btn soft" type="button" data-repeat="no">Carry on</button></div></div>`;
+}
+// Warm-up, run and cool-down are separate: none flows into the next (runs are often logged afterwards)
+function runExtrasHTML(){
+  const warmDone = isDone(TODAY(),'prerun'), coolDone = isDone(TODAY(),'post');
+  return `<div class="runx">
+    <div class="runx-i"><span class="runx-k">Before</span><b>⚡ 5-min warm-up</b><span class="s">Leg swings, lunges, drills</span><div class="row" style="gap:6px;margin-top:8px">${warmDone ? '<span class="chip">✓ Done</span>' : `<button class="btn rx-go" type="button" data-stretch="prerun" data-key="prerun">Start</button>`}<a class="rx-yt" href="https://www.youtube.com/results?search_query=5+minute+dynamic+warm+up+before+running" target="_blank" rel="noopener">YouTube ↗</a></div></div>
+    <div class="runx-i"><span class="runx-k">After</span><b>🌿 5-min cool-down</b><span class="s">Quads, calves, hips</span><div class="row" style="gap:6px;margin-top:8px">${coolDone ? '<span class="chip">✓ Done</span>' : `<button class="btn rx-go" type="button" data-stretch="post" data-key="post">Start</button>`}<a class="rx-yt" href="https://www.youtube.com/results?search_query=5+minute+cool+down+stretch+after+running" target="_blank" rel="noopener">YouTube ↗</a></div></div>
+  </div>`;
+}
 function nextRunKm(){
   const rw = Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length), planned = P.RUN_PLAN[rw-1];
   const runs = logs.filter(l => l.kind==='run' && l.planKey==='run').sort((a,b)=>(b.at||0)-(a.at||0));
@@ -289,11 +324,15 @@ document.addEventListener('click', async e => {
   if(d.editcycle){ return editCycleSheet(d.editcycle); }
   if(d.metric){ return metricSheet(d.metric); }
   if(d.starttest){ return startTests(); }
+  if(d.overview){ const [key, day] = d.overview.split('|'); return overviewSheet(key, day); }
   if(d.startany){ const [key, day] = d.startany.split('|'); return startAnyWorkout(key, day); }
   if(d.day){ return daySheet(d.day); }
   if(d.cal){ return calendarSheet(d.cal); }
   if(d.week){ return weekSheet(d.week); }
-  if(d.exstats){ return exStatsSheet(d.exstats); }
+  if(d.repeat){ const lastMon = P.addDays(P.monday(TODAY()), -7), skipChecked = {...(S.skipChecked||{}), [lastMon]: true}; S.skipChecked = skipChecked; metaSave({skipChecked});
+    if(d.repeat !== 'no'){ shiftWeek(d.repeat === 'both' ? 'all' : d.repeat, 7); toast(d.repeat==='run' ? 'Run week repeated ✓' : d.repeat==='program' ? 'Workout week repeated ✓' : 'Both repeated ✓'); } else render(); return; }
+  if(d.shiftweek){ const [w, n] = d.shiftweek.split('|'); shiftWeek(w, +n); return settingsSheet(); }
+  if(d.exstats){ exBack = null; return exStatsSheet(d.exstats); }
   if(d.allex){ return allExercisesSheet(); }
   if(d.runmode){ runMode = d.runmode; return render(); }
   if(d.skill){ return skillSheet(d.skill); }
@@ -308,7 +347,7 @@ document.addEventListener('click', async e => {
 let PL = null, plTimer = null, wake = null;
 async function keepAwake(on){ try{ if(on && 'wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); else if(!on && wake){ await wake.release(); wake = null; } }catch(e){} }
 function openPlayer(){ $('#player').hidden = false; document.body.style.overflow='hidden'; keepAwake(true); }
-function closePlayer(){ clearInterval(plTimer); plTimer = null; quiet(); PL = null; $('#player').hidden = true; document.body.style.overflow=''; keepAwake(false); render(); }
+function closePlayer(){ clearProgress(); clearInterval(plTimer); plTimer = null; quiet(); PL = null; $('#player').hidden = true; document.body.style.overflow=''; keepAwake(false); render(); }
 function confirmClosePlayer(){ if(!PL || PL.finished || confirm('Leave this workout? Anything not saved will be lost.')) closePlayer(); }
 $('#player').addEventListener('click', e => { if(e.target.closest('[data-pclose]')) confirmClosePlayer(); else if(e.target.closest('[data-pback]')) goBack(); else if(e.target.closest('[data-swapex]')) swapPanel(); });
 // Swap the current exercise for another that works the same muscles (for the rest of this workout)
@@ -411,7 +450,7 @@ function nameOfStep(s){ return (s && s.cool ? (P.STRETCH[s.id] || P.EX[s.id]) : 
 function upNext(from, count=3){ return PL.steps.slice(from, from+count).map(s => `<div class="item" style="padding:8px 0"><span class="ic" style="width:32px;height:32px;font-size:15px;background:var(--line)">${s.type==='set'?'🏋️':s.warm?'🔥':'⏱'}</span><span><b style="font-size:14.5px">${esc(s.label||nameOf(s.id))}</b><span class="s">${s.type==='set'?`Set ${s.round} of ${s.sets} · ${esc(P.repsLabel(s.id, s.reps))}`: (s.secs||'')+' s'+(s.sides?' each side':'')} · ${esc(P.gear(s.id))}</span></span><span></span></div>`).join(''); }
 
 function drawStep(){
-  clearInterval(plTimer);
+  clearInterval(plTimer); saveProgress();
   const s = PL.steps[PL.i]; const title = PL.x.title || 'Workout';
   if(!s) return finishStrength();
   if(PL.i>0 && PL.steps[PL.i-1].warm && !s.warm) say("Warm-up done. Let's get into it.");
@@ -462,9 +501,47 @@ function drawStep(){
     if(ex.w && w > pb(s.id) && pb(s.id) > 0){ say('New personal best! Well done.'); toast('New personal best! 🎉'); }
     advance(s); };
 }
+/* ---------- Picking up a workout after the app was closed ----------
+   The workout in progress is kept on the phone after every step. If the app is closed
+   by accident, opening it again asks: keep going, finish and save, or quit. */
+const PROGRESS_KEY = 'mw-progress';
+function saveProgress(){
+  if(!PL || PL.kind !== 'strength' || PL.finished) return;
+  try{ localStorage.setItem(PROGRESS_KEY, JSON.stringify({at:Date.now(), date:TODAY(), PL:{kind:PL.kind, x:PL.x, gentle:PL.gentle, steps:PL.steps, i:PL.i, sets:PL.sets, logged:PL.logged||{}, hist:PL.hist||[], started:PL.started}})); }catch(e){}
+}
+function clearProgress(){ try{ localStorage.removeItem(PROGRESS_KEY); }catch(e){} }
+function savedProgress(){
+  try{ const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null');
+    if(!p || !p.PL || !p.PL.steps) return null;
+    if(Date.now() - p.at > 12*3600000){ clearProgress(); return null; }   // older than 12 hours: let it go
+    return p; }catch(e){ return null; }
+}
+let resumeAsked = false;
+function checkResume(){
+  if(resumeAsked || PL || !user) return;
+  const p = savedProgress(); if(!p) return;
+  resumeAsked = true;
+  const st = p.PL.steps[Math.min(p.PL.i, p.PL.steps.length-1)] || {}, n = p.PL.steps.length;
+  const setsDone = Object.values(p.PL.sets||{}).reduce((t,a)=>t+a.length, 0);
+  const ago = Math.round((Date.now()-p.at)/60000), agoTxt = ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : `${Math.floor(ago/60)} h ${ago%60} min ago`;
+  const where = st.warm ? 'the warm-up' : st.cool ? 'the cool-down' : st.type==='set' || st.type==='hold' ? `${nameOf(st.id)}, set ${st.round} of ${st.sets}` : nameOf(st.id);
+  openSheet('Pick up where you left off? 💪', `
+    <div class="tint c-pink" style="margin:0 0 12px"><p class="kicker">Workout in progress</p><p class="big" style="font-size:22px">${esc(p.PL.x.title || 'Workout')}</p>
+      <p class="muted" style="margin:4px 0 0">You were up to <b>${esc(where)}</b> (step ${Math.min(p.PL.i+1, n)} of ${n}) · ${setsDone} set${setsDone===1?'':'s'} logged · last touched ${agoTxt}</p>
+      <div class="pbar" style="margin-top:10px"><i style="width:${Math.round(p.PL.i/n*100)}%"></i></div></div>
+    <div class="stack"><button class="btn wide" type="button" id="rsGo" style="padding:15px">▶ Keep going</button>
+      ${setsDone ? '<button class="btn soft wide" type="button" id="rsSave">✓ Finish now and save what I did</button>' : ''}
+      <button class="btn line wide" type="button" id="rsQuit">✕ Quit this workout</button></div>`, body => {
+    const restore = () => { PL = {...p.PL}; PL.started = (p.PL.started || Date.now()) + (Date.now() - p.at); closeSheet(); openPlayer(); };   // the time away doesn't count
+    body.querySelector('#rsGo').onclick = () => { restore(); drawStep(); toast('Welcome back! 💪'); };
+    const sv = body.querySelector('#rsSave'); if(sv) sv.onclick = () => { restore(); PL.i = PL.steps.length; finishStrength(); };
+    body.querySelector('#rsQuit').onclick = () => { if(confirm('Quit this workout? The sets you did won’t be saved.')){ clearProgress(); closeSheet(); toast('Workout cleared'); } };
+  });
+}
+
 function advance(s){
   (PL.hist = PL.hist || []).push(PL.i);
-  PL.i++;
+  PL.i++; saveProgress();
   const next = PL.steps[PL.i];
   if(!next) return drawStep();
   if(s.rest > 0 && !s.warm) return restScreen(s.rest, next);
@@ -501,7 +578,7 @@ async function finishStrength(){
 function finisherSheet(id){
   const list = id==='pick' || id==='surprise' ? P.FINISHERS : [P.FINISHERS.find(f=>f.id===id)];
   if(id==='surprise'){ const gentle = periodWeek() && periodWeek().mode!=='none'; const pool = P.FINISHERS.filter(f=>!(gentle && f.jumpy)); const f = pool[Math.floor(Math.random()*pool.length)]; return startFinisher(f, f.mins[0]); }
-  openSheet(id==='pick' ? 'Add a finisher' : list[0].name, `<div class="stack">${list.map(f => `<div class="tint c-${f.c}"><p class="big" style="font-size:20px">${f.e} ${esc(f.name)}</p><p class="muted" style="margin:0 0 10px">${f.on} s on, ${f.off} s off · ${f.moves.map(m=>P.EX[m].n).slice(0,4).join(', ')}…</p><div class="row">${f.mins.map(m=>`<button class="btn" type="button" data-fstart="${f.id}" data-m="${m}">▶ ${m} min</button>`).join('')}</div></div>`).join('')}</div>`, body => {
+  openSheet(id==='pick' ? 'Add a finisher' : list[0].name, `<div class="stack">${list.map(f => `<div class="tint c-${f.c}"><p class="big" style="font-size:20px">${f.e} ${esc(f.name)}</p><p class="muted" style="margin:0 0 6px">${f.on} s on, ${f.off} s off · ${f.moves.length} moves</p><details class="fmoves"><summary>See the moves and how to do them</summary>${f.moves.map(m=>`<div class="fm"><span><b>${esc(P.EX[m].n)}</b><span class="s">${esc(P.gear(m))}</span></span>${watchLink(m)}</div>`).join('')}</details><div class="row" style="margin-top:10px">${f.mins.map(m=>`<button class="btn" type="button" data-fstart="${f.id}" data-m="${m}">▶ ${m} min</button>`).join('')}</div></div>`).join('')}</div>`, body => {
     body.onclick = e => { const b = e.target.closest('[data-fstart]'); if(!b) return; closeSheet(); startFinisher(P.FINISHERS.find(f=>f.id===b.dataset.fstart), +b.dataset.m); };
   });
 }
@@ -517,7 +594,7 @@ function drawInterval(resting){
   let left = resting ? s.rest : s.secs; const nx = resting ? PL.steps[PL.i+1] : null;
   if(resting && !nx){ PL.i++; return drawInterval(false); }
   const show = resting ? nx : s;
-  $('#player').innerHTML = `<div class="in">${header(PL.f.name)}<div class="${resting?'rest':'now c-'+PL.f.c}"><div class="row" style="justify-content:space-between"><span class="kicker">${resting?'Rest · next up':'Go!'}</span>${resting?'':watchLink(s.id)}</div><p class="name">${esc(nameOf(show.id))}</p><div class="row" style="margin:4px 0">${gearChip(show.id)}</div>${resting?'':muscleBlock([s.id], 120)}<div class="clock" id="clk">${fmt(left)}</div>
+  $('#player').innerHTML = `<div class="in">${header(PL.f.name)}<div class="${resting?'rest':'now c-'+PL.f.c}"><div class="row" style="justify-content:space-between"><span class="kicker">${resting?'Rest · next up':'Go!'}</span>${watchLink(show.id)}</div><p class="name">${esc(nameOf(show.id))}</p><div class="row" style="margin:4px 0">${gearChip(show.id)}</div>${resting?'':muscleBlock([s.id], 120)}<div class="clock" id="clk">${fmt(left)}</div>
     <div class="row" style="justify-content:center"><button class="btn soft" id="pause" type="button" style="color:inherit">⏸ Pause</button><button class="btn soft" id="skip" type="button" style="color:inherit">Skip</button></div></div></div>`;
   let cd = null;
   const run = () => cd = countdown(left, n => { $('#clk').textContent = fmt(n); countBeep(n); }, () => { beep(true); if(resting){ PL.i++; drawInterval(false); } else drawInterval(true); });
@@ -543,9 +620,9 @@ function startStretch(rid, key){
 function drawStretch(){
   clearInterval(plTimer);
   const s = PL.steps[PL.i];
-  if(!s){ PL.finished = true; say(PL.rid==='night' ? 'Stretch complete. Sleep well.' : 'Slowly come out of the stretch.'); return finishSimple('stretch', PL.rid==='deep' ? 'Deep Stretch' : 'Stretch', PL.r.mins, PL.key); }
+  if(!s){ PL.finished = true; if(PL.r.dynamic){ beep(true); return finishSimple('stretch', 'Pre-run warm-up', PL.r.mins, PL.key); } say(PL.rid==='night' ? 'Stretch complete. Sleep well.' : 'Slowly come out of the stretch.'); return finishSimple('stretch', PL.rid==='deep' ? 'Deep Stretch' : PL.rid==='post' ? 'Post-run cool-down' : 'Stretch', PL.r.mins, PL.key); }
   let left = s.secs, paused = false;
-  $('#player').innerHTML = `<div class="in">${header(PL.r.name)}<div class="now c-${PL.rid==='night'?'lilac':'sky'}"><div class="row" style="justify-content:space-between"><span class="kicker">${s.side||'Hold'}</span>${watchLink(s.id)}</div><p class="name">${esc(P.STRETCH[s.id].n)}</p><div class="clock" id="clk">${fmt(left)}</div>
+  $('#player').innerHTML = `<div class="in">${header(PL.r.name)}<div class="now c-${PL.rid==='night'?'lilac':'sky'}"><div class="row" style="justify-content:space-between"><span class="kicker">${s.side||(PL.r.dynamic ? 'Keep moving' : 'Hold')}</span>${watchLink(s.id)}</div><p class="name">${esc(P.STRETCH[s.id].n)}</p><div class="clock" id="clk">${fmt(left)}</div>
     <div class="row" style="justify-content:center"><button class="btn soft" id="pause" type="button">⏸ Pause</button><button class="btn soft" id="skip" type="button">Next</button></div></div><h2>Up next</h2><div class="card">${PL.steps.slice(PL.i+1,PL.i+4).map(n=>`<div class="item" style="padding:8px 0"><span class="ic" style="width:32px;height:32px;font-size:15px;background:var(--line)">🌿</span><span><b style="font-size:14.5px">${esc(P.STRETCH[n.id].n)}</b><span class="s">${n.side||''} ${n.secs} s</span></span><span></span></div>`).join('')}</div></div>`;
   let cd = null;
   const run = () => cd = countdown(left, n => { $('#clk').textContent = fmt(n); if(n===Math.floor(s.secs/2) && s.secs>=50) say('Relax a little deeper.'); }, () => { PL.i++; drawStretch(); });
@@ -554,6 +631,7 @@ function drawStretch(){
   const clk = $('#clk'), go = () => { clk.textContent = fmt(left); run(); };
   if(PL.leadIn){ PL.leadIn = false; leadIn(clk, 'Get into position', null, go, 5); }
   else if(s.switch){ leadIn(clk, 'Switch sides', 'Gently switch sides.', go, 3); }
+  else if(PL.r.dynamic) leadIn(clk, 'Next move · get ready', null, go, 4);
   else leadIn(clk, 'Next stretch · get into position', null, () => { say(PL.i%3===0 ? 'Breathe into it.' : 'Hold this stretch.'); go(); }, 5);
 }
 
@@ -714,13 +792,13 @@ function renderRun(){
   else {
     const rw = P.runWeek(S, TODAY()), runs = logs.filter(l => l.kind==='run');
     const best = Math.max(0, ...runs.map(r=>+r.km||0), ...((IMP&&IMP.runs)||[]).map(r=>+r.km||0));
-    html += `<div class="tint c-lime"><p class="kicker">Week ${Math.min(rw,14)} of 14</p><p class="big">Next: ${nextRunKm().km} km</p><div class="prog" style="margin:8px 0"><i style="width:${Math.min(100,best/10*100)}%"></i></div><p class="muted" style="margin:0 0 10px">Longest run: ${best||0} km · ${Math.round(Math.min(100,best/10*100))}% of the way</p><div class="row"><button class="btn" type="button" data-run="run">▶ Start run</button><button class="btn soft" type="button" data-logrun="run">Log a run</button></div></div>`;
+    html += `<div class="tint c-lime"><p class="kicker">Week ${Math.min(rw,14)} of 14</p><p class="big">Next: ${nextRunKm().km} km</p><div class="prog" style="margin:8px 0"><i style="width:${Math.min(100,best/10*100)}%"></i></div><p class="muted" style="margin:0 0 10px">Longest run: ${best||0} km · ${Math.round(Math.min(100,best/10*100))}% of the way</p><div class="row"><button class="btn" type="button" data-run="run">▶ Start run</button><button class="btn soft" type="button" data-logrun="run">Log a run</button></div>${runExtrasHTML()}</div>`;
     html += `<h2>The plan</h2><div class="card">${P.RUN_PLAN.map((km,i) => { const wkMon = P.addDays(P.monday(S.runStart), i*7), done = runs.find(r => r.planKey==='run' && P.monday(r.date)===wkMon);
       return `<div class="item"><span class="ic ${done?'c-lime':''}" style="${done?'':'background:var(--line)'}">${done?'✓':i+1}</span><span><b>Week ${i+1}: ${km} km${i===13?' 🎉':''}</b><span class="s">${done ? esc(P.eventTitle(done)) : esc(P.RUN_NOTES[i]||'Easy, chatty pace')}</span></span><span class="note">${P.parse(wkMon).getDate()} ${F.MONTHS[P.parse(wkMon).getMonth()].slice(0,3)}</span></div>`; }).join('')}</div>`;
   }
   const recent = logs.filter(l=>l.kind==='run').sort((a,b)=>a.date<b.date?1:-1).slice(0,8);
   html += `<h2>Recent runs</h2>${recent.length ? `<div class="card">${recent.map(r=>`<div class="item"><span class="ic c-lime">🏃‍♀️</span><span><b>${esc(P.eventTitle(r))}</b><span class="s">${esc(r.date)} · knee ${r.knee==='good'?'😊':r.knee==='niggly'?'😐':r.knee==='sore'?'😣':'–'}</span></span><button class="btn soft" type="button" data-undo="${r.id}">Remove</button></div>`).join('')}</div>` : '<p class="empty">No runs logged yet.</p>'}`;
-  html += `<div class="card" style="margin-top:12px"><div class="item" style="padding:0;border:0"><span class="ic c-sky">🌿</span><span><b>5-minute post-run stretch</b><span class="s">Quads, calves, hips</span></span><button class="btn soft" type="button" data-stretch="post">Start</button></div></div>`;
+  if(!S.runStart) html += `<h2>Before and after any run</h2>${runExtrasHTML()}`;
   $('#v-run').innerHTML = html;
   const g = $('#runGo'); if(g) g.onclick = async () => { await metaSave({runStart: thisWeek()}); toast('Running plan started! 🏃‍♀️'); };
 }
@@ -731,7 +809,7 @@ function renderRun(){
 function renderStretch(){
   const r = P.ROUTINES, card = (k, c, extra) => `<div class="tint c-${c}" style="margin-top:12px"><p class="kicker">${extra}</p><p class="big">${r[k].e} ${esc(r[k].name)}</p><p class="muted" style="margin:0 0 10px">${r[k].list.map(([id])=>P.STRETCH[id].n).slice(0,5).join(' · ')}…</p><button class="btn" type="button" data-stretch="${k}" data-key="${k==='night'?'night':k==='deep'?'deep':''}">▶ Start · ${r[k].mins} min</button></div>`;
   $('#v-stretch').innerHTML = `<h1>Stretch 🌿</h1><p class="sub">Every night before bed, plus a deep stretch twice a week.</p>
-    ${card('night','lilac', isDone(TODAY(),'night') ? 'Tonight · done ✓' : 'Tonight')}${card('deep','sky', `${deepThisWeek()} of 2 this week`)}${card('post','mint','After a run')}${card('roll','peach','Before your deep stretch, or any time')}`
+    ${card('night','lilac', isDone(TODAY(),'night') ? 'Tonight · done ✓' : 'Tonight')}${card('deep','sky', `${deepThisWeek()} of 2 this week`)}${card('prerun','lime','Before a run')}${card('post','mint','After a run')}${card('roll','peach','Before your deep stretch, or any time')}`
     + `<h2>Quick flexibility stretches</h2><p class="muted" style="margin:-4px 0 10px">Short and targeted, for wherever you feel tight. They count towards flexibility challenges.</p><div class="grid2">${Object.entries(P.QUICK_STRETCH).map(([k,q]) => `<button class="tile c-${{hips:'pink',hams:'lime',back:'lilac',upper:'sky',splits:'peach'}[k]}" type="button" data-stretch="${k}"><span class="e">${q.e}</span><b>${esc(q.name)}</b><span>${q.mins} min</span></button>`).join('')}</div>`
     + `<p class="note" style="margin-top:14px">Prefer a video? <a href="https://www.youtube.com/@madymorrison/videos" target="_blank" rel="noopener">Mady Morrison’s stretches ↗</a></p>`
     + `${''}
@@ -815,19 +893,88 @@ function daySheet(d){
   const done = dayDone(d), plan = dayPlan(d), past = d <= TODAY();
   const doneHTML = done.length ? done.map(l => `<div class="item" style="padding:9px 0"><span class="ic c-pink" style="width:36px;height:36px">${l.manual?'✨':KIND_ICON[l.kind]||'💪'}</span><span><b>${esc(P.eventTitle(l))}</b><span class="s">${[l.mins?l.mins+' min':'', l.km?l.km+' km':'', l.sets?Object.keys(l.sets).length+' exercises':''].filter(Boolean).join(' · ')}</span></span><button class="btn soft" type="button" data-dview="${l.id}">View</button></div>`).join('') : `<p class="note">${past ? 'Nothing logged this day.' : ''}</p>`;
   const planHTML = plan.length ? plan.map(x => {
-    const exs = x.session ? x.session.ex.flatMap(b=>b.ss||[b]).map(i => `${esc(i.label || (P.EX[i.id]||{}).n || i.id)} <span class="note">${i.sets} × ${esc(P.repsLabel(i.id, i.reps))}</span>`) : [];
+    const exs = x.session && x.kind !== 'strength' ? x.session.ex.flatMap(b=>b.ss||[b]).map(i => `${esc(i.label || (P.EX[i.id]||{}).n || i.id)} <span class="note">${i.sets} × ${esc(P.repsLabel(i.id, i.reps))}</span>`) : [];
+    const rich = x.session && x.kind === 'strength' ? `<p class="note" style="margin:6px 0 0">⏱ about ${estMins(x.session)} min · tap an exercise for how to do it and your history</p><div class="ovday">${ovMainHTML(x)}</div>` : '';
     const ticked = done.some(l => l.planKey===x.key);
     return `<div class="card" style="margin-top:8px"><b>${ticked?'✓ ':''}${esc(x.title)}</b>${x.session && x.session.style ? ` <span class="chip" style="font-size:12px">✨ ${esc(x.session.style)}</span>` : ''}${x.optional ? ' <span class="note">(optional)</span>' : ''}
-      ${exs.length ? `<ul style="margin:8px 0 0;padding-left:18px">${exs.map(e=>`<li style="margin:3px 0">${e}</li>`).join('')}</ul>` : x.km ? `<p class="note" style="margin:6px 0 0;color:var(--ink)">${x.km} km</p>` : ''}
-      ${!ticked && x.kind==='strength' && d !== TODAY() && P.monday(d) === P.monday(TODAY()) ? `<button class="btn" type="button" data-startany="${esc(x.key)}|${d}" style="margin-top:10px">▶ Do it today</button>` : ''}</div>`; }).join('') : '<p class="note">Rest day. 😌</p>';
+      ${rich}${exs.length ? `<ul style="margin:8px 0 0;padding-left:18px">${exs.map(e=>`<li style="margin:3px 0">${e}</li>`).join('')}</ul>` : x.km ? `<p class="note" style="margin:6px 0 0;color:var(--ink)">${x.km} km</p>` : ''}
+      <div class="row" style="margin-top:10px">${!ticked && x.kind==='strength' && d !== TODAY() && P.monday(d) === P.monday(TODAY()) ? `<button class="btn" type="button" data-startany="${esc(x.key)}|${d}">▶ Do it today</button>` : ''}${x.kind==='strength' ? `<button class="btn soft" type="button" data-overview="${esc(x.key)}|${d}">👀 Overview &amp; weights</button>` : ''}</div></div>`; }).join('') : '<p class="note">Rest day. 😌</p>';
   openSheet(title, `${past ? `<h3 style="margin:4px 0 6px">Done</h3><div class="card">${doneHTML}</div>` : ''}
     <h3 style="margin:16px 0 6px">${past ? 'Planned' : 'Planned for this day'}</h3>${planHTML}
     ${past ? `<button class="btn line wide" id="dLog" type="button" style="margin-top:14px">➕ Log a workout on this day</button>` : ''}
     <button class="btn soft wide" type="button" data-cal="${d.slice(0,7)}" style="margin-top:10px">📅 Open the calendar</button>`, body => {
     const lb = body.querySelector('#dLog'); if(lb) lb.onclick = () => manualSheet(d);
     body.querySelectorAll('[data-dview]').forEach(b => b.onclick = () => logDetail(b.dataset.dview, d));
+    body.querySelectorAll('[data-ovstats]').forEach(b => b.onclick = () => { exBack = {label:'Back to '+title, go:() => daySheet(d)}; exStatsSheet(b.dataset.ovstats); });
   });
 }
+/* One exercise row: sets × reps, gear, last time and today's weight. Tap for its history. */
+function ovPlan(i, gentle){
+  const ex = P.EX[i.id] || {}, last = lastSets(i.id), sug = P.nextStep(last, i.reps, gentle);
+  const one = v => (v.w ? v.w+' kg × ' : '') + v.r;
+  const lastStr = last ? (last.length > 1 && last.every(v => one(v) === one(last[0])) ? `${last.length} sets of ${one(last[0])}` : last.map(one).join(', ')) : '';
+  const lastLog = last ? logs.filter(l => l.sets && l.sets[i.id] && l.sets[i.id].length).sort((a,b)=>(b.at||0)-(a.at||0))[0] : null;
+  let today = '';
+  if(ex.w){ today = sug && sug.w ? `${sug.w} kg` : last ? `${Math.max(...last.map(v=>+v.w||0))} kg` : '?'; }
+  return {ex, last, lastStr, lastLog, sug, today};
+}
+function ovRow(i, ssTag, gentle){ const p = ovPlan(i, gentle);
+  return `<button type="button" class="ovrow" data-ovstats="${esc(i.id)}" aria-label="${esc(i.label || p.ex.n || i.id)}: see how to do it and your history">
+    <span class="ovl"><b>${ssTag ? `<span class="ovss">${ssTag}</span> ` : ''}${esc(i.label || p.ex.n || i.id)} <span class="ovchev" aria-hidden="true">›</span></b>
+      <span class="s">${i.sets} sets × ${esc(P.repsLabel(i.id, i.reps))} · ${esc(P.gear(i.id))}</span>
+      ${p.lastStr ? `<span class="s ovlast">Last time${p.lastLog ? ' ('+esc(shortDate(p.lastLog.date))+')' : ''}: ${esc(p.lastStr)}</span>` : (p.ex.w ? '<span class="s ovlast">First time: choose a weight where the last 2 reps feel hard</span>' : '')}
+      ${p.sug && p.sug.up ? `<span class="s ovup">📈 You hit every rep last time, so go up today</span>` : ''}</span>
+    <span class="ovw">${p.ex.w ? `<b>${esc(p.today)}</b><small>${p.today==='?' ? 'you choose' : 'today'}</small>` : `<small>${/\d\s*s\b/.test(String(i.reps)) ? 'hold' : 'body-<br>weight'}</small>`}</span></button>`; }
+function ovBlocks(x){
+  const gentle = x.gentle || x.period;
+  return x.session.ex.map(b => (b.ss || [b]).map(i => ({...i, id:swap(i.id, gentle), sets: gentle ? Math.max(2, i.sets-1) : i.sets})));
+}
+function ovMainHTML(x){
+  const gentle = x.gentle || x.period, letters = 'ABCDEFGH';
+  return ovBlocks(x).map((b, bi) => b.length > 1
+    ? `<div class="ovss-box"><p class="kicker" style="margin:0 0 2px">Superset ${letters[bi]||''} · go back and forth</p>${b.map((i,k) => ovRow(i, (letters[bi]||'')+(k+1), gentle)).join('')}</div>`
+    : ovRow(b[0], '', gentle)).join('');
+}
+
+/* ---------- Workout overview: everything for the day before you press Start ---------- */
+function overviewSheet(key, day){
+  day = day || TODAY();
+  const x = dayPlan(day).find(i => i.key === key) || P.planFor(S, day, {periodWeek:periodWeek(day)}).find(i => i.key === key);
+  if(!x || !x.session) return;
+  const sess = x.session, gentle = x.gentle || x.period, seed = P.daySeed(day, x.slot);
+  const blocks = sess.ex.map(b => (b.ss || [b]).map(i => ({...i, id:swap(i.id, gentle), sets: gentle ? Math.max(2, i.sets-1) : i.sets})));
+  const all = blocks.flat();
+  const GEAR_WORDS = [['🏋️ Dumbbells',/dumbb/i],['🪑 Bench',/bench/i],['🔔 Kettlebell',/kettle/i],['🟦 Band',/band/i],['🧘 Mat',/mat\b|floor/i],['🔩 Pull-up bar',/pull-?up bar|\bbar\b/i],['📦 Step or box',/step|box/i],['🪑 Chair',/chair/i],['🧱 Wall',/wall/i],['🌀 Foam roller',/roller/i]];
+  const gearText = all.map(i => P.gear(i.id)).join(' | ');
+  const gearList = GEAR_WORDS.filter(([,re]) => re.test(gearText)).map(([g]) => g);
+  const plan = i => ovPlan(i, gentle), row = (i, ssTag) => ovRow(i, ssTag, gentle);
+  const letters = 'ABCDEFGH';
+  const mainHTML = blocks.map((b, bi) => b.length > 1
+      ? `<div class="ovss-box"><p class="kicker" style="margin:0 0 2px">Superset ${letters[bi]||''} · go back and forth</p>${b.map((i,k) => row(i, (letters[bi]||'')+(k+1))).join('')}</div>`
+      : row(b[0])).join('');
+  const warm = sess.warmItems ? sess.warmItems.map(it => [it.id, it.secs]) : P.warmFor(sess.warm||'full', seed);
+  const cool = sess.coolItems ? sess.coolItems.map(it => [it.id, it.secs]) : P.coolFor(sess.warm||'full', seed);
+  const mini = list => list.map(([id, secs]) => `<li>${esc(nameOf(id))} <span class="note">${secs} s</span></li>`).join('');
+  // the dumbbells to set out: suggested weight per exercise, heaviest first
+  const setOut = all.map(i => ({n: i.label || (P.EX[i.id]||{}).n || i.id, w: (P.EX[i.id]||{}).w ? plan(i).sug && plan(i).sug.w || (lastSets(i.id) ? Math.max(...lastSets(i.id).map(v=>+v.w||0)) : 0) : 0})).filter(v => v.w > 0);
+  const weights = [...new Set(setOut.map(v => v.w))].sort((a,b)=>b-a);
+  const isToday = day === TODAY(), done = isDone(day, x.key);
+  openSheet(x.title, `
+    <div class="row" style="margin:0 0 10px"><span class="chip">⏱ about ${estMins(sess)} min</span><span class="chip">${all.length} exercises</span>${sess.style?`<span class="chip">✨ ${esc(sess.style)}</span>`:''}${gentle?'<span class="chip">🌸 Gentler version</span>':''}</div>
+    ${sess.styleNote ? `<p class="note" style="color:var(--ink);margin:0 0 10px">${esc(sess.styleNote)}</p>` : ''}
+    <div class="card ovgear"><p class="kicker" style="margin:0 0 6px">🧺 Set out</p>
+      <p style="margin:0">${gearList.length ? gearList.map(g => `<span class="chip" style="background:var(--soft)">${esc(g)}</span>`).join(' ') : '<span class="chip" style="background:var(--soft)">🧘 Just you and a mat</span>'}</p>
+      ${weights.length ? `<p style="margin:8px 0 0"><b>Dumbbells:</b> ${weights.map(w => `<span class="chip ovkg">${w} kg</span>`).join(' ')}</p>` : ''}</div>
+    <h3 style="margin:16px 0 6px">🔥 Warm-up <span class="note">about ${Math.round(warm.reduce((t,[,s])=>t+s,0)/60)} min</span></h3><ul class="ovmini">${mini(warm)}</ul>
+    ${skillBlockOn() && !sess.warmItems && !sess.ex.some(b => (b.ss||[b]).some(i => i.cali)) ? '<p class="note" style="margin:4px 0 0">➕ Then 5 minutes of skill practice at your level</p>' : ''}
+    <h3 style="margin:16px 0 6px">💪 Workout <span class="note">tap one for its history</span></h3><div class="card" style="padding:4px 14px">${mainHTML}</div>
+    <h3 style="margin:16px 0 6px">🌿 Cool-down</h3><ul class="ovmini">${mini(cool)}</ul>
+    <div class="row" style="margin-top:16px">${isToday && !done ? `<button class="btn" type="button" id="ovGo">▶ Start workout</button>` : !isToday && !done && P.monday(day) === P.monday(TODAY()) ? `<button class="btn" type="button" data-startany="${esc(x.key)}|${day}">▶ Do it today</button>` : done ? '<span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done</span>' : ''}<button class="btn soft" type="button" data-close>Close</button></div>`, body => {
+    const g = body.querySelector('#ovGo'); if(g) g.onclick = () => { closeSheet(); startStrength(x); };
+    body.querySelectorAll('[data-ovstats]').forEach(b => b.onclick = () => { exBack = {label:'Back to '+x.title, go:() => overviewSheet(key, day)}; exStatsSheet(b.dataset.ovstats); });
+  });
+}
+function shortDate(d){ const t = P.parse(d); return `${t.getDate()} ${F.MONTHS[t.getMonth()].slice(0,3)}`; }
 function logDetail(id, back){
   const l = logs.find(x=>x.id===id); if(!l) return;
   const sets = l.sets ? Object.entries(l.sets).map(([ex, arr]) => `<button type="button" class="item" data-exstats="${ex}" style="padding:8px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:inherit"><span><b>${esc((P.EX[ex]||{}).n || ex)}</b><span class="s">${arr.map(s=>s.w ? `${s.w} kg × ${s.r}` : `${s.r}`).join(' · ')}</span></span><span class="note">📈</span></button>`).join('') : '';
@@ -989,9 +1136,12 @@ function exChart(hist, mode){
     ${ticks.map((p,i) => `<text x="${X(p.date)}" y="${H-6}" font-size="10" text-anchor="${i===0?'start':i===2?'end':'middle'}" fill="var(--muted)">${esc(niceDate(p.date, true))}</text>`).join('')}</svg>`;
 }
 function niceDate(d, short){ const dt = P.parse(d); return `${dt.getDate()} ${F.MONTHS[dt.getMonth()].slice(0,3)}${short ? '' : ' ' + String(dt.getFullYear()).slice(2)}`; }
+let exBack = null;   // where "← Back" goes from an exercise's history (the day or the overview)
+const backBtn = () => exBack ? `<button class="btn soft" type="button" data-exback style="margin:0 0 10px">← ${esc(exBack.label)}</button>` : '';
+function bindBack(b){ const k = b.querySelector('[data-exback]'); if(k) k.onclick = () => { const f = exBack.go; exBack = null; f(); }; }
 function exStatsSheet(id, tab='summary'){
   const ex = P.EX[id] || {n:id}, hist = exHistory(id);
-  if(!hist.length){ openSheet(ex.n, '<p class="empty">No logged sets yet for this exercise.</p>'); return; }
+  if(!hist.length){ openSheet(ex.n, `${backBtn()}<p class="note" style="margin-top:0">No sets logged for this one yet. Your weights will show here after your first go.</p><p>${esc(P.gear(id))}</p>${muscleBlock([id], 150)}<p style="margin-top:10px">${watchLink(id)}</p>`, bindBack); return; }
   const all = hist.flatMap(h => h.sets.map(s => ({...s, date:h.date})));
   const heavy = all.reduce((b,s) => s.w > b.w || (s.w===b.w && s.r>b.r) ? s : b, all[0]);
   const one = all.reduce((b,s) => e1rm(s.w,s.r) > e1rm(b.w,b.r) ? s : b, all[0]);
@@ -1010,7 +1160,8 @@ function exStatsSheet(id, tab='summary'){
     <p class="note" style="margin-top:10px">One rep max is estimated from your sets (Epley formula), so you never need to test a true max. Dumbbell weights are per dumbbell, as you log them.</p>`;
   if(tab==='history') body = hist.slice().reverse().map(h => `<div class="card" style="margin-top:8px"><b>${esc(niceDate(h.date))}</b> <span class="note">${esc(h.title||'')}</span>${h.sets.map((s,i)=>`<div class="prrow"><span class="note" style="width:22px">${i+1}</span><span>${s.w?`<b>${s.w} kg</b> × `:''}${s.r} reps</span><span class="note">${s.w&&s.r?`1RM ~${Math.round(e1rm(s.w,s.r))}`:''}</span></div>`).join('')}</div>`).join('');
   if(tab==='how') body = `<p>${esc(ex.n)}${P.gear ? ` · ${esc(P.gear(id))}` : ''}</p>${muscleBlock([id], 150)}<p style="margin-top:10px">${watchLink(id)}</p>`;
-  openSheet(ex.n, tabs + body, b => {
+  openSheet(ex.n, backBtn() + tabs + body, b => {
+    bindBack(b);
     b.querySelectorAll('[data-extab]').forEach(x => x.onclick = () => exStatsSheet(id, x.dataset.extab));
     b.querySelectorAll('[data-exmode]').forEach(x => x.onclick = () => { exMode = x.dataset.exmode; exStatsSheet(id, 'summary'); });
     b.querySelectorAll('[data-exrange]').forEach(x => x.onclick = () => { exRange = x.dataset.exrange; exStatsSheet(id, 'summary'); });
@@ -1299,6 +1450,10 @@ function settingsSheet(){
     <div class="grid2">${sel('A', 'Session 1 ('+p.days.A.title+')')}${sel('B','Session 2 ('+p.days.B.title+')')}${sel('C','Session 3 ('+p.days.C.title+')')}${sel('run','Key run')}${sel('runOpt','Optional run')}</div>
     <label class="l" id="dsl">Deep stretch days</label><div class="chips" role="group" aria-labelledby="dsl">${P.DAY_NAMES.map((d,i)=>`<button class="chip" type="button" data-deep="${i}" aria-pressed="${(sch.deep||[]).includes(i)}">${d}</button>`).join('')}</div>
     <label class="l" id="tdl">Fitness test day (every 6 weeks)</label><div class="chips" role="group" aria-labelledby="tdl">${P.DAY_NAMES.map((d,i)=>`<button class="chip" type="button" data-tday="${i}" aria-pressed="${testDay()===i}">${d}</button>`).join('')}</div>
+    <h2>Where you’re up to</h2>
+    <p class="note" style="margin-top:0">Missed a week, or want to jump ahead? Move your week here.</p>
+    ${S.program ? `<div class="prrow"><span><b>${esc(p.name)}</b><span class="s">Week ${P.programWeek(S, TODAY())} of ${p.weeks}</span></span><span class="row" style="gap:6px"><button class="btn soft" type="button" data-shiftweek="program|7" style="padding:7px 11px" ${P.programWeek(S, TODAY()) <= 1 ? 'disabled' : ''}>− 1 week</button><button class="btn soft" type="button" data-shiftweek="program|-7" style="padding:7px 11px">+ 1 week</button></span></div>` : ''}
+    ${S.runStart ? `<div class="prrow"><span><b>Run plan</b><span class="s">Week ${Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length)} of ${P.RUN_PLAN.length} · ${P.RUN_PLAN[Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length)-1]} km</span></span><span class="row" style="gap:6px"><button class="btn soft" type="button" data-shiftweek="run|7" style="padding:7px 11px" ${P.runWeek(S, TODAY()) <= 1 ? 'disabled' : ''}>− 1 week</button><button class="btn soft" type="button" data-shiftweek="run|-7" style="padding:7px 11px">+ 1 week</button></span></div>` : ''}
     <button class="btn wide" id="schSave" type="button" style="margin-top:14px">Save my week</button>
     <h2>Exercise calendar 📅</h2>
     ${!F.CAL_CLIENT_ID ? '<p class="note">Google isn’t set up yet.</p>' : !t ? `<p class="note">Connect Google so finished workouts go into your Exercise calendar as all-day events.</p><button class="btn" id="gConnect" type="button">Connect Google</button>`
@@ -1355,5 +1510,7 @@ F.watchUser(u => {
   F.listen('~move_symptoms', rows => { symptoms = {}; rows.forEach(r => symptoms[r.id] = r); }, () => {});
   F.loadStyle(u.email).then(st => { famLook = st==='green' ? 'dark' : 'light'; render(); }).catch(()=>{});
   go(location.hash.slice(1) || 'today');
+  setTimeout(checkResume, 1500);
   setTimeout(() => { if(tok()) syncPending(); }, 2500);
 });
+document.addEventListener('visibilitychange', () => saveProgress());
