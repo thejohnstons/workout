@@ -1,4 +1,5 @@
 import { IMPORTED_EX, IMPORTED_GEAR, IMPORTED_PROGRAMS } from './imported.js';
+import { EVOLVE_EX, EVOLVE_GEAR, EVOLVE_PROGRAMS } from './evolve.js';
 /* =====================================================================
    Move well: plan.js
    Programs, exercises, stretches, finishers, the 10 km running plan,
@@ -155,9 +156,9 @@ export function repsLabel(id, reps){
   if(ex.side) return `${num} per side`;
   return `${num} reps`;
 }
-Object.assign(GEAR, IMPORTED_GEAR);
+Object.assign(GEAR, IMPORTED_GEAR, EVOLVE_GEAR);
 export const gear = id => GEAR[id] || (EX[id] && EX[id].w ? 'Dumbbells' : 'Bodyweight');
-Object.assign(EX, IMPORTED_EX);
+Object.assign(EX, IMPORTED_EX, EVOLVE_EX);
 export const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
 
 /* ---------- Building blocks ---------- */
@@ -301,14 +302,14 @@ export const PROGRAMS = [
    C:{title:'Full Body & Core', warm:'core', ex:[ E('goblet',3,'10',45), E('lateral',2,'12',45), E('deadbug',2,'10 each',30), E('plank',2,'30 s',30) ]}
   }}
 ];
-PROGRAMS.push(...IMPORTED_PROGRAMS);
+PROGRAMS.push(...IMPORTED_PROGRAMS, ...EVOLVE_PROGRAMS);
 export const program = id => PROGRAMS.find(p=>p.id===id) || PROGRAMS[0];
 /* Imported programs set out every week themselves (no automatic swaps): weeks 1–4, then
    the cycle repeats with the program's own advice for the next round. */
 export function explicitSession(p, slot, week){
   const w = ((week-1) % 4) + 1, round = Math.floor((week-1) / 4) + 1, wd = p.weeksData[String(w)] || p.weeksData[w], d = wd.days[slot];
   const prog = p.progression || {};
-  return {...d, warm:'custom', week, round, style: wd.phase + ' week', styleNote: (prog['week_'+w] || '') + (round > 1 && prog.after_cycle ? ` Round ${round}: ${prog.after_cycle}` : ''), tempo:false};
+  return {...d, warm: d.coolType || 'custom', week, round, style: wd.phase + ' week', styleNote: (prog['week_'+w] || '') + (round > 1 && prog.after_cycle ? ` Round ${round}: ${prog.after_cycle}` : ''), tempo:false};
 }
 
 /* ---------- Variety ----------
@@ -525,7 +526,7 @@ function rotatePick(pool, n, seed, prevSeed){
   const order = shuffled(pool, seed), fresh = order.filter(id => !last.includes(id)), old = order.filter(id => last.includes(id));
   return [...fresh, ...old].slice(0, n);
 }
-export const daySeed = (date, slot) => Math.floor(parse(date).getTime()/864e5) * 3 + ({A:0,B:1,C:2}[slot] || 0);
+export const daySeed = (date, slot) => Math.floor(parse(date).getTime()/864e5) * 3 + ({A:0,B:1,C:2,D:1}[slot] || 0);
 export function warmFor(type, seed){ return rotatePick(WARM_POOL[type] || WARM_POOL.full, 4, seed + 101, seed - 3 + 101).map(id => [id, 30]); }
 export function coolFor(type, seed){
   const main = rotatePick(COOL_POOL[type] || COOL_POOL.full, 4, seed + 7, seed - 3 + 7);
@@ -561,7 +562,7 @@ export const dow = s => (parse(s).getDay()+6)%7; // 0 = Monday
 export const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 /* ---------- Default schedule ---------- */
-export const DEFAULT_SCHEDULE = {A:0, B:2, C:4, run:5, runOpt:1, deep:[3,6]}; // Mon lower, Wed upper, Fri full, Sat key run, Tue optional run, deep stretch Thu + Sun
+export const DEFAULT_SCHEDULE = {A:0, B:2, C:4, D:3, run:5, runOpt:1, deep:[3,6]}; // Mon lower, Wed upper, Fri full, Sat key run, Tue optional run, deep stretch Thu + Sun
 
 export function programWeek(state, date){
   if(!state || !state.programStart) return 1;
@@ -597,6 +598,9 @@ function planForDefault(state, date, opts={}){
     if(pausedFrom) out.push({key:'str-'+slot, kind:'strength', slot, title:PERIOD_SESSION.title, session:PERIOD_SESSION, period:true});
     else out.push({key:'str-'+slot, kind:'strength', slot, title:p.days[slot].title, session: p.weeksData ? explicitSession(p, slot, wk) : sessionFor(p.days[slot], wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
   });
+  // An optional 4th workout (e.g. Evolve's Full Body), on its own day; skipped in a paused week
+  if(p.days.D && inProgram && s.D === d && !(pw && pw.mode==='pause' && date >= pw.from))
+    out.push({key:'str-D', kind:'strength', slot:'D', optional:true, title:p.days.D.title, session: p.weeksData ? explicitSession(p, 'D', wk) : sessionFor(p.days.D, wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
   if(state && state.runStart && s.run === d){ const rw = runWeek(state, date); if(rw <= RUN_PLAN.length) out.push({key:'run', kind:'run', title:'Run', km:RUN_PLAN[rw-1], week:rw}); }
   if(state && state.runStart && s.runOpt === d) out.push({key:'runopt', kind:'run', optional:true, title:'Easy run (optional)', km:3});
   if((s.deep||[]).includes(d)) out.push({key:'deep', kind:'stretch', routine:'deep', title:'Deep Stretch'});

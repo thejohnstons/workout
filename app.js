@@ -5,7 +5,8 @@ import * as F from '/family.js';
 import * as P from './plan.js';
 import * as M from './muscles.js';
 import { IMPORTED_WORKS } from './imported.js';
-Object.assign(M.WORKS, IMPORTED_WORKS);
+import { EVOLVE_WORKS, EVOLVE_FINISHERS, ANYTIME, MOBILITY, finisherSession } from './evolve.js';
+Object.assign(M.WORKS, IMPORTED_WORKS, EVOLVE_WORKS);
 
 const $ = s => document.querySelector(s);
 const esc = F.esc;
@@ -213,10 +214,12 @@ function renderToday(){
     if(x.kind==='strength'){
       const c = x.period ? 'c-peach' : 'c-'+(P.program(S.program).c||'pink');
       html += `<div class="tint ${c} hero" style="margin-top:12px"><div class="mm-float">${muscleBlock(sessionIds(x.session), 104, false)}</div><p class="kicker">${x.period?'Period week':'Today'}</p><p class="big"><button type="button" class="ovt" data-overview="${x.key}|${date}" aria-label="See the full ${esc(x.title)} workout">${esc(x.title)} <span aria-hidden="true">›</span></button></p>
-        <p class="muted" style="margin:0 0 10px">${esc((x.session.ex||[]).map(b => (b.ss||[b]).map(i=>P.EX[i.id].n).join(' + ')).slice(0,3).join(' · '))}${x.session.ex.length>3?' and more':''}</p>
+        <p class="muted" style="margin:0 0 10px">${esc((x.session.ex||[]).map(b => (b.ss||[b]).map(i=>i.label||P.EX[i.id].n).join(' + ')).slice(0,3).join(' · '))}${x.session.ex.length>3?' and more':''}</p>
         <div class="row" style="margin-bottom:12px">${x.session.style?`<span class="chip">✨ ${esc(x.session.style)}</span>`:''}<span class="chip">⏱ about ${estMins(x.session)} min</span>${x.gentle?'<span class="chip">🌸 Gentler version</span>':''}${x.week?`<span class="chip">Week ${x.week}</span>`:''}</div>
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done${logs.filter(l=>l.date===date && l.planKey===x.key).length>1 ? ' ×'+logs.filter(l=>l.date===date && l.planKey===x.key).length : ''}</span><button class="btn soft" type="button" data-start="${x.key}">↻ Do another session</button><button class="btn soft" type="button" data-fin="1">➕ Add a finisher</button><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
-            : `<div class="row"><button class="btn" type="button" data-start="${x.key}">▶ Start workout</button><button class="btn soft" type="button" data-overview="${x.key}|${date}">👀 Overview</button><button class="btn soft" type="button" data-quick="${x.key}">Mark done</button></div>`}</div>`;
+            : `<div class="row"><button class="btn" type="button" data-start="${x.key}">▶ Start workout</button><button class="btn soft" type="button" data-overview="${x.key}|${date}">👀 Overview</button><button class="btn soft" type="button" data-quick="${x.key}">Mark done</button></div>
+               ${x.period ? '' : `<button class="link" type="button" data-anyfor="${x.key}" style="border:0;background:none;padding:10px 0 0;font-weight:700;color:inherit">🔄 Not feeling it? Pick another workout ›</button>`}`}
+        ${!d && P.program(S.program).restNote ? `<p class="note" style="margin:10px 0 0">💛 ${esc(P.program(S.program).restNote)}</p>` : ''}</div>`;
     } else if(x.kind==='run'){
       const next = nextRunKm(), note = P.RUN_NOTES[(x.week||1)-1];
       html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">Run · week ${x.week}</p><p class="big">${next.km} km easy</p><p class="muted" style="margin:0 0 10px">${esc(next.why || note || 'Chatty pace. Walk breaks are welcome.')}</p>
@@ -239,10 +242,16 @@ function renderToday(){
   const nd = isDone(date,'night');
   html += `<div class="tint c-lilac" style="margin-top:12px"><p class="kicker">Tonight 🌙</p><p class="big" style="font-size:22px">10-minute wind-down stretch</p>
     ${nd ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done</span><button class="btn soft" type="button" data-undo="${nd.id}">Undo</button></div>` : `<div class="row"><button class="btn" type="button" data-stretch="night" data-key="night">▶ Start</button><button class="btn soft" type="button" data-quick="night">Mark done</button></div>`}</div>`;
-  const opt = plan.find(x=>x.optional);
+  plan.filter(x => x.optional && x.kind==='strength').forEach(x => { const od = isDone(date, x.key), op = P.program(x.program);
+    html += `<div class="tint c-${op.c||'lilac'}" style="margin-top:12px"><p class="kicker">Optional · week ${x.week}</p><p class="big" style="font-size:22px"><button type="button" class="ovt" data-overview="${x.key}|${date}">${esc(x.title)} <span aria-hidden="true">›</span></button></p>
+      <p class="muted" style="margin:0 0 10px">${esc(op.optionalNote || 'Only if you feel like it.')} · about ${estMins(x.session)} min</p>
+      ${od ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ Done</span><button class="btn soft" type="button" data-undo="${od.id}">Undo</button></div>`
+           : `<div class="row"><button class="btn" type="button" data-start="${x.key}">▶ Start</button><button class="btn soft" type="button" data-overview="${x.key}|${date}">👀 Overview</button></div>`}</div>`; });
+  const opt = plan.find(x=>x.optional && x.kind==='run');
   if(opt && !isDone(date, opt.key)) html += `<div class="card" style="margin-top:12px"><div class="item" style="padding:0;border:0"><span class="ic c-lime">🏃‍♀️</span><span><b>Optional easy run</b><span class="s">About 3 km, only if you feel like it</span></span><button class="btn soft" type="button" data-run="runopt">Start</button></div></div>`;
   // finishers
-  html += `<h2>Finishers <small>tack one on the end</small></h2><div class="grid3">${P.FINISHERS.map(f=>`<button class="tile c-${f.c}" type="button" data-finisher="${f.id}"><span class="e">${f.e}</span><b>${esc(f.name)}</b><span>${f.mins.join(' or ')} min</span></button>`).join('')}<button class="tile" style="background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line)" type="button" data-finisher="surprise"><span class="e">🎲</span><b>Surprise me</b><span>fits your time</span></button></div>`;
+  html += `<h2>Finishers <small>tack one on the end</small></h2><div class="grid3">${P.FINISHERS.map(f=>`<button class="tile c-${f.c}" type="button" data-finisher="${f.id}"><span class="e">${f.e}</span><b>${esc(f.name)}</b><span>${f.mins.join(' or ')} min</span></button>`).join('')}<button class="tile" style="background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line)" type="button" data-finisher="surprise"><span class="e">🎲</span><b>Surprise me</b><span>fits your time</span></button></div>
+    <h2>Evolve & my finishers <small>rounds of reps</small></h2><div class="grid2">${EVOLVE_FINISHERS.map(f=>`<button class="tile c-${f.badge==='Evolve'?'lilac':'peach'}" type="button" data-evfin="${f.id}"><span class="badge">${esc(f.badge)}</span><span class="e">${f.e}</span><b>${esc(f.name)}</b><span>${f.rounds} rounds · ${f.items.length} moves</span></button>`).join('')}</div>`;
   // challenges
   const act = Object.entries(S.challenges||{}).filter(([id,c]) => c && !c.done);
   html += `<h2>Challenges <small><button class="link" style="border:0;background:none;padding:0" id="browseCh" type="button">Browse</button></small></h2>`;
@@ -316,6 +325,13 @@ document.addEventListener('click', async e => {
   if(d.logrun){ return runLogSheet(d.logrun, null); }
   if(d.stretch){ return startStretch(d.stretch, d.key || null); }
   if(d.finisher){ return finisherSheet(d.finisher); }
+  if(d.evfin){ return evFinisherSheet(d.evfin); }
+  if(d.evfinstart){ const f = EVOLVE_FINISHERS.find(x => x.id === d.evfinstart); closeSheet(); return startStrength({key:'fin-'+f.id, kind:'strength', slot:'A', title:f.name, session:finisherSession(f), logKind:'finisher'}); }
+  if(d.anyfor){ return anytimeSheet(d.anyfor); }
+  if(d.anytime){ const [id, key] = d.anytime.split('|'), a = ANYTIME.find(x => x.id === id), x = P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i => i.key === key);
+    closeSheet(); return startStrength({...(x || {key:'any-'+id, kind:'strength', slot:'A'}), title:a.name, session:a.session, swappedFrom: x ? x.title : null}); }
+  if(d.mob){ const m = MOBILITY.find(x => x.id === d.mob); return startStrength({key:'mob-'+m.id, kind:'strength', slot:'A', title:m.name, session:m.session, logKind:'stretch'}); }
+  if(d.mobsee){ return mobilitySheet(d.mobsee); }
   if(d.fin){ return finisherSheet('pick'); }
   if(d.chtick){ const c = {...(S.challenges||{})[d.chtick]}; const tk = new Set(c.ticks||[]); tk.has(TODAY()) ? tk.delete(TODAY()) : tk.add(TODAY()); c.ticks = [...tk]; await metaSave({challenges:{...(S.challenges||{}), [d.chtick]:c}}); return; }
   if(d.chquit){ const all = {...(S.challenges||{})}; delete all[d.chquit]; await F.put('~move_meta', {...S, id:'state', challenges:all}); return; }
@@ -568,10 +584,33 @@ async function finishStrength(){
     <div class="stack" style="margin-top:16px"><button class="btn wide" id="saveW" type="button" style="padding:15px">Save workout</button><button class="btn line wide" id="saveFin" type="button">Save and add a finisher</button></div></div>`;
   let saved = false;
   const save = btn => { if(saved) return true; saved = true; ['#saveW','#saveFin'].forEach(sel => { const b = $(sel); if(b){ b.disabled = true; } }); btn.textContent = 'Saving…';
-    try{ saveLog({kind:'strength', title:x.title, planKey:x.key, program:x.program, week:x.week, gentle:!!PL.gentle, sets:PL.sets, mins}); toast('Saved! 💪'); return true; }
+    try{ saveLog({kind:x.logKind || 'strength', title:x.title, planKey:x.logKind ? null : x.key, program:x.program, week:x.week, gentle:!!PL.gentle, sets:PL.sets, mins}); toast('Saved! 💪'); return true; }
     catch(e){ saved = false; ['#saveW','#saveFin'].forEach(sel => { const b = $(sel); if(b) b.disabled = false; }); btn.textContent = 'Try again'; toast('Couldn’t save. Please try again.'); return false; } };
   $('#saveW').onclick = e => { if(save(e.currentTarget)) closePlayer(); };
   $('#saveFin').onclick = e => { if(save(e.currentTarget)){ closePlayer(); finisherSheet('pick'); } };
+}
+
+/* ---------- Evolve and My notes: finishers, anytime workouts, mobility ---------- */
+const movesList = items => items.map(it => `<div class="fm"><span><b>${esc(it.label || nameOf(it.id))}</b><span class="s">${esc(P.repsLabel(it.id, it.reps))}${it.sets && it.sets > 1 ? ' · ' + it.sets + ' sets' : ''} · ${esc(P.gear(it.id))}</span></span>${watchLink(it.id)}</div>`).join('');
+function evFinisherSheet(id){
+  const f = EVOLVE_FINISHERS.find(x => x.id === id); if(!f) return;
+  openSheet(`${f.e} ${f.name}`, `<p class="muted" style="margin-top:0"><span class="chip">✨ ${esc(f.badge)}</span> ${esc(f.how)}</p>
+    <div class="card">${movesList(f.items)}</div>
+    <p class="note">Do every move once, then rest and go again. The app counts your rounds.</p>
+    <button class="btn wide" type="button" data-evfinstart="${f.id}" style="margin-top:12px;padding:15px">▶ Start · ${f.rounds} rounds</button>`);
+}
+function anytimeSheet(key){
+  const x = P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i => i.key === key);
+  openSheet('Not feeling it? 💛', `<p class="muted" style="margin-top:0">Swap ${x ? '<b>' + esc(x.title) + '</b>' : 'today’s workout'} for one of these. It still ticks off today.</p>
+    <div class="stack">${ANYTIME.map(a => `<div class="tint c-${a.badge==='Evolve'?'lilac':'peach'}"><p class="kicker">✨ ${esc(a.badge)} · about ${a.mins} min</p><p class="big" style="font-size:20px">${a.e} ${esc(a.name)}</p><p class="muted" style="margin:0 0 6px">${esc(a.how)}</p>
+      <details class="fmoves"><summary>See the moves</summary>${movesList(a.session.ex.flatMap(b => b.ss || [b]))}</details>
+      <button class="btn" type="button" data-anytime="${a.id}|${key}" style="margin-top:10px">▶ Do this instead</button></div>`).join('')}</div>
+    <p class="note" style="margin-top:12px">Or open 🗓️ Week to do another day’s workout today.</p>`);
+}
+function mobilitySheet(id){
+  const m = MOBILITY.find(x => x.id === id); if(!m) return;
+  openSheet(`${m.e} ${m.name}`, `<p class="muted" style="margin-top:0"><span class="chip">✨ ${esc(m.badge)}</span> ${esc(m.how)}</p><div class="card">${movesList(m.session.ex.flatMap(b => b.ss || [b]))}</div>
+    <button class="btn wide" type="button" data-mob="${m.id}" style="margin-top:12px;padding:15px">▶ Start · about ${m.mins} min</button>`);
 }
 
 /* ---------- Finishers ---------- */
@@ -715,22 +754,25 @@ function renderPrograms(){
   let html = `<h1>Programs</h1><p class="sub">Tap one to see it. Switch any time; weeks run Monday to Sunday.</p>`;
   if(cur){ const sessions = logs.filter(l => l.program===cur.id && l.kind==='strength' && l.date >= S.programStart).length, total = cur.weeks*3;
     html += `<div class="tint c-${cur.c}"><p class="kicker">Current program</p><p class="big">${cur.e} ${esc(cur.name)}</p><p class="muted" style="margin:0 0 10px">${wk>cur.weeks ? 'Finished! 🎉 Pick your next one below.' : `Week ${Math.max(1,wk)} of ${cur.weeks} · ${sessions} of ${total} sessions done`}</p><div class="prog"><i style="width:${Math.min(100,sessions/total*100)}%"></i></div><div class="row" style="margin-top:12px"><button class="btn soft" type="button" data-prog="${cur.id}">View</button></div></div>`; }
-  const tile = p => `<button class="tile c-${p.c}" type="button" data-prog="${p.id}">${p.isNew?'<span class="badge">New</span>':''}<span class="e">${p.e}</span><b>${esc(p.name)}</b><span>${p.weeks} week${p.weeks>1?'s':''} · ${esc(p.tag)}</span></button>`;
+  const tile = p => `<button class="tile c-${p.c}" type="button" data-prog="${p.id}">${p.badge?`<span class="badge">${esc(p.badge)}</span>`:p.isNew?'<span class="badge">New</span>':''}<span class="e">${p.e}</span><b>${esc(p.name)}</b><span>${p.weeks} week${p.weeks>1?'s':''} · ${esc(p.tag)}</span></button>`;
   const owners = [...new Set(P.PROGRAMS.filter(p=>p.owner).map(p=>p.owner))];
   owners.forEach(o => { html += `<h2>${esc(o)}’s programs</h2><div class="grid2">${P.PROGRAMS.filter(p=>p.owner===o).map(tile).join('')}</div>`; });
-  html += `<h2>All programs</h2><div class="grid2">${P.PROGRAMS.filter(p=>!p.owner).map(p => `<button class="tile c-${p.c}" type="button" data-prog="${p.id}">${p.isNew?'<span class="badge">New</span>':''}<span class="e">${p.e}</span><b>${esc(p.name)}</b><span>${p.weeks} week${p.weeks>1?'s':''} · ${esc(p.tag)}</span></button>`).join('')}</div>`;
+  const srcs = [...new Set(P.PROGRAMS.filter(p=>p.src).map(p=>p.src))];
+  srcs.forEach(o => { html += `<h2>✨ From ${esc(o)}</h2><div class="grid2">${P.PROGRAMS.filter(p=>p.src===o).map(tile).join('')}</div>`; });
+  html += `<h2>All programs</h2><div class="grid2">${P.PROGRAMS.filter(p=>!p.owner && !p.src).map(p => `<button class="tile c-${p.c}" type="button" data-prog="${p.id}">${p.isNew?'<span class="badge">New</span>':''}<span class="e">${p.e}</span><b>${esc(p.name)}</b><span>${p.weeks} week${p.weeks>1?'s':''} · ${esc(p.tag)}</span></button>`).join('')}</div>`;
   const hist = (S.history||[]).slice().reverse();
   if(hist.length) html += `<h2>Past programs</h2><div class="card">${hist.map(h => { const p = P.program(h.id); return `<div class="item"><span class="ic c-${p.c}">${p.e}</span><span><b>${esc(p.name)}</b><span class="s">${esc(h.start)} to ${esc(h.end)}</span></span><span></span></div>`; }).join('')}</div>`;
   $('#v-programs').innerHTML = html;
 }
 function programSheet(id){
   const p = P.program(id), mon = thisWeek(), nextMon = P.addDays(mon, 7), sch = {...P.DEFAULT_SCHEDULE, ...(S.schedule||{})};
-  const dayHTML = slot => { const d = p.days[slot]; return `<div class="card" style="margin-top:10px"><p class="kicker muted">${P.DAY_NAMES[sch[slot]]}</p><p style="font-weight:800;font-size:17px;margin:2px 0 6px">${esc(d.title)}</p>${muscleBlock(sessionIds(d), 120)}${d.ex.map(b => (b.ss||[b]).map((x,k) => `<div class="item" style="padding:7px 0"><span class="ic" style="width:30px;height:30px;font-size:13px;background:var(--line)">${b.ss?(k?'↳':'SS'):'•'}</span><span><b style="font-size:14.5px">${esc(x.label||P.EX[x.id].n)}</b><span class="s">${x.sets} sets · ${esc(P.repsLabel(x.id, x.reps))} · ${esc(P.gear(x.id))}</span></span><a class="link" style="font-size:13px" href="${P.yt(P.EX[x.id].q)}" target="_blank" rel="noopener">Watch</a></div>`).join('')).join('')}</div>`; };
+  const dayHTML = (slot, days) => { const d = (days || p.days)[slot]; if(!d) return ''; return `<div class="card" style="margin-top:10px"><p class="kicker muted">${P.DAY_NAMES[sch[slot]]}${d.optional ? ' · optional' : ''}</p><p style="font-weight:800;font-size:17px;margin:2px 0 6px">${esc(d.title)}</p>${d.gear ? `<p class="note" style="margin:-2px 0 6px">🧺 ${esc(d.gear)}</p>` : ''}${muscleBlock(sessionIds(d), 120)}${d.ex.map(b => (b.ss||[b]).map((x,k) => `<div class="item" style="padding:7px 0"><span class="ic" style="width:30px;height:30px;font-size:13px;background:var(--line)">${b.ss?(k?'↳':'SS'):'•'}</span><span><b style="font-size:14.5px">${esc(x.label||P.EX[x.id].n)}</b><span class="s">${x.sets} sets · ${esc(P.repsLabel(x.id, x.reps))} · ${esc(P.gear(x.id))}</span></span><a class="link" style="font-size:13px" href="${P.yt(P.EX[x.id].q)}" target="_blank" rel="noopener">Watch</a></div>`).join('')).join('')}</div>`; };
   const isCur = S.program===id;
-  openSheet(`${p.e} ${p.name}`, `<p class="muted" style="margin-top:0">${esc(p.blurb)}</p><div class="row"><span class="chip" style="background:var(--card)">${p.weeks} week${p.weeks>1?'s':''}</span><span class="chip" style="background:var(--card)">${esc(p.level)}</span><span class="chip" style="background:var(--card)">3 sessions a week</span></div>
-    ${['A','B','C'].map(dayHTML).join('')}
+  openSheet(`${p.e} ${p.name}`, `<p class="muted" style="margin-top:0">${esc(p.blurb)}</p><div class="row"><span class="chip" style="background:var(--card)">${p.weeks} week${p.weeks>1?'s':''}</span><span class="chip" style="background:var(--card)">${esc(p.level)}</span><span class="chip" style="background:var(--card)">${p.days.D ? '3 sessions + 1 optional' : '3 sessions a week'}</span>${p.badge ? `<span class="chip" style="background:var(--card)">✨ ${esc(p.badge)}</span>` : ''}</div>
+    ${p.src && p.weeksData ? `<h3 style="margin:16px 0 0">Weeks 1–2</h3>${['A','B','C','D'].map(k => dayHTML(k, p.weeksData[1].days)).join('')}<h3 style="margin:18px 0 0">Weeks 3–4 · new series</h3>${['A','B','C','D'].map(k => dayHTML(k, p.weeksData[3].days)).join('')}${p.optionalNote ? `<p class="note" style="margin-top:10px">💛 ${esc(p.optionalNote)}</p>` : ''}`
+      : ['A','B','C','D'].map(k => dayHTML(k)).join('')}
     ${p.weeksData ? `<div class="card" style="margin-top:12px"><b>How the 4 weeks work</b>${[1,2,3,4].map(w=>`<p class="note" style="margin:6px 0 0;color:var(--ink)"><b>Week ${w}: ${esc((p.weeksData[String(w)]||{}).phase||'')}.</b> ${esc((p.progression||{})['week_'+w]||'')}</p>`).join('')}${(p.progression||{}).after_cycle?`<p class="note" style="margin:6px 0 0">After week 4: ${esc(p.progression.after_cycle)}</p>`:''}</div>
-      <p class="note" style="margin-top:8px">Shown above: week 1. Weeks 2–4 bring different exercises, as set out in the program.</p>
+      ${p.src ? '' : '<p class="note" style="margin-top:8px">Shown above: week 1. Weeks 2–4 bring different exercises, as set out in the program.</p>'}
       ${p.nutrition && p.nutrition.protein ? `<details class="card" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Recovery notes from the program</summary>${Object.entries(p.nutrition).map(([k,v])=>`<p class="note" style="margin:6px 0 0;color:var(--ink)"><b>${esc(k.replace('_',' '))}:</b> ${esc(v)}</p>`).join('')}</details>` : ''}`
       : `<p class="note" style="margin-top:12px">Sets build gently from week to week through your weights: the app suggests when to go up.</p>`}
     ${isCur ? '<p class="chip" style="margin-top:10px">This is your current program</p>' : `${p.weeks > 1 ? `<h3 style="margin:16px 0 6px">Start at week</h3><div class="chips" role="group" aria-label="Start week">${Array.from({length: p.weeks}, (_, i) => i + 1).map(w => `<button class="chip" type="button" data-sweek="${w}" aria-pressed="${w===1}">Week ${w}</button>`).join('')}</div>` : ''}
@@ -811,6 +853,7 @@ function renderStretch(){
   $('#v-stretch').innerHTML = `<h1>Stretch 🌿</h1><p class="sub">Every night before bed, plus a deep stretch twice a week.</p>
     ${card('night','lilac', isDone(TODAY(),'night') ? 'Tonight · done ✓' : 'Tonight')}${card('deep','sky', `${deepThisWeek()} of 2 this week`)}${card('prerun','lime','Before a run')}${card('post','mint','After a run')}${card('roll','peach','Before your deep stretch, or any time')}`
     + `<h2>Quick flexibility stretches</h2><p class="muted" style="margin:-4px 0 10px">Short and targeted, for wherever you feel tight. They count towards flexibility challenges.</p><div class="grid2">${Object.entries(P.QUICK_STRETCH).map(([k,q]) => `<button class="tile c-${{hips:'pink',hams:'lime',back:'lilac',upper:'sky',splits:'peach'}[k]}" type="button" data-stretch="${k}"><span class="e">${q.e}</span><b>${esc(q.name)}</b><span>${q.mins} min</span></button>`).join('')}</div>`
+    + `<h2>Hip & knee strength <small>my notes</small></h2><p class="muted" style="margin:-4px 0 10px">For happy knees on runs. The full routine, or a 3-minute mini when you’re short on time.</p><div class="grid2">${MOBILITY.map(m => `<button class="tile c-${m.id==='hk_full'?'lime':'mint'}" type="button" data-mobsee="${m.id}"><span class="badge">${esc(m.badge)}</span><span class="e">${m.e}</span><b>${esc(m.name)}</b><span>${m.mins} min</span></button>`).join('')}</div>`
     + `<p class="note" style="margin-top:14px">Prefer a video? <a href="https://www.youtube.com/@madymorrison/videos" target="_blank" rel="noopener">Mady Morrison’s stretches ↗</a></p>`
     + `${''}
     <h2>All stretches</h2><div class="card">${Object.entries(P.STRETCH).map(([id,s])=>`<div class="item" style="padding:8px 0"><span class="ic" style="width:32px;height:32px;font-size:14px;background:var(--line)">🌿</span><span><b style="font-size:14.5px">${esc(s.n)}</b>${s.side?'<span class="s">each side</span>':''}</span><a class="link" style="font-size:13px" href="${P.yt(s.q)}" target="_blank" rel="noopener">Watch how</a></div>`).join('')}</div>`;
@@ -1447,7 +1490,7 @@ function settingsSheet(){
   const sel = (k, label) => `<label class="l" for="s-${k}">${label}</label><select class="f" id="s-${k}">${P.DAY_NAMES.map((d,i)=>`<option value="${i}" ${sch[k]===i?'selected':''}>${d}</option>`).join('')}${k==='runOpt'?`<option value="-1" ${sch[k]===-1?'selected':''}>None</option>`:''}</select>`;
   const p = P.program(S.program);
   openSheet('Settings', `<h2 style="margin-top:0">Your week</h2>
-    <div class="grid2">${sel('A', 'Session 1 ('+p.days.A.title+')')}${sel('B','Session 2 ('+p.days.B.title+')')}${sel('C','Session 3 ('+p.days.C.title+')')}${sel('run','Key run')}${sel('runOpt','Optional run')}</div>
+    <div class="grid2">${sel('A', 'Session 1 ('+p.days.A.title+')')}${sel('B','Session 2 ('+p.days.B.title+')')}${sel('C','Session 3 ('+p.days.C.title+')')}${p.days.D ? sel('D','Optional ('+p.days.D.title+')') : ''}${sel('run','Key run')}${sel('runOpt','Optional run')}</div>
     <label class="l" id="dsl">Deep stretch days</label><div class="chips" role="group" aria-labelledby="dsl">${P.DAY_NAMES.map((d,i)=>`<button class="chip" type="button" data-deep="${i}" aria-pressed="${(sch.deep||[]).includes(i)}">${d}</button>`).join('')}</div>
     <label class="l" id="tdl">Fitness test day (every 6 weeks)</label><div class="chips" role="group" aria-labelledby="tdl">${P.DAY_NAMES.map((d,i)=>`<button class="chip" type="button" data-tday="${i}" aria-pressed="${testDay()===i}">${d}</button>`).join('')}</div>
     <h2>Where you’re up to</h2>
@@ -1472,7 +1515,7 @@ function settingsSheet(){
     body.querySelectorAll('[data-deep]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed')!=='true')));
     body.querySelectorAll('[data-tday]').forEach(b => b.onclick = () => body.querySelectorAll('[data-tday]').forEach(x => x.setAttribute('aria-pressed', String(x===b))));
     body.querySelector('#schSave').onclick = async () => { const g = k => +body.querySelector('#s-'+k).value;
-      await metaSave({schedule:{A:g('A'),B:g('B'),C:g('C'),run:g('run'),runOpt:g('runOpt'),deep:[...body.querySelectorAll('[data-deep][aria-pressed="true"]')].map(b=>+b.dataset.deep), test: +((body.querySelector('[data-tday][aria-pressed="true"]')||{dataset:{tday:6}}).dataset.tday)}}); toast('Your week is saved ✓'); closeSheet(); };
+      await metaSave({schedule:{A:g('A'),B:g('B'),C:g('C'),D: body.querySelector('#s-D') ? g('D') : (S.schedule && S.schedule.D !== undefined ? S.schedule.D : P.DEFAULT_SCHEDULE.D),run:g('run'),runOpt:g('runOpt'),deep:[...body.querySelectorAll('[data-deep][aria-pressed="true"]')].map(b=>+b.dataset.deep), test: +((body.querySelector('[data-tday][aria-pressed="true"]')||{dataset:{tday:6}}).dataset.tday)}}); toast('Your week is saved ✓'); closeSheet(); };
     body.querySelector('#vOn').onclick = e => { local.set('voice', !voiceOn()); e.target.setAttribute('aria-pressed', String(voiceOn())); e.target.textContent = '🔊 Trainer voice '+(voiceOn()?'on':'off'); if(voiceOn()) say('Ready? Let\'s go.'); };
     body.querySelector('#out').onclick = () => F.logOut();
     body.querySelectorAll('[data-vcheck]').forEach(b => b.onclick = () => { const l = Object.keys(VOICE).filter(l => !/^(Three\. Two\. One|Ten seconds left|Five seconds left)/.test(l))[+b.dataset.vcheck]; quiet(); const was = voiceOn(); local.set('voice', true); say(l); local.set('voice', was); });
