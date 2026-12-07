@@ -347,7 +347,7 @@ export const WEEK_STYLES = [
 ];
 const CARDIO = new Set(['skip','knees','jacks','climber']);
 const TIMED_OK = new Set(['plank','sideplank','climber','skip','knees','jacks','skater','flutter','copenhagen','hollow','suitcase']);
-const TIMED_ONLY = {copenhagen:'20 s each', hollow:'25 s', suitcase:'30 s each'};
+const TIMED_ONLY = {copenhagen:'20 s each', hollow:'25 s', suitcase:'30 s each', m_deepsq:'30 s'};
 // Make the reps suit the exercise that was swapped in.
 export function fitReps(id, reps, w){
   const ex = EX[id] || {}; let r = String(reps); const timed = /\d\s*s\b/.test(r);
@@ -355,6 +355,8 @@ export function fitReps(id, reps, w){
   if(TIMED_ONLY[id] && !timed) return TIMED_ONLY[id];
   if(TIMED_ONLY[id] && timed && /each/.test(TIMED_ONLY[id]) && !/each/.test(r)) return r + ' each';
   if(timed && !TIMED_OK.has(id)) return ex.side && !ex.alt ? '12 each' : ex.alt ? '16' : '12';
+  // a hold that takes the place of a rep exercise gets a time, never a rep count (no more "13 reps" of plank)
+  if(!timed && TIMED_OK.has(id)){ const num = +(r.match(/\d+/)||[0])[0], longer = num >= 15; return id==='plank' ? (longer ? '40 s' : '30 s') : id==='sideplank' ? (longer ? '30 s each' : '25 s each') : (longer ? '40 s' : '30 s'); }
   if(timed){ r = r.replace(/\s*each.*$/,''); if(id==='sideplank') r += ' each'; if(id==='plank') r = r.replace(/(\d+)/, (m,a)=>String(Math.max(30,+a))); return r; }
   if(/each/.test(r) && !ex.side && !ex.alt) return r.replace(/\s*each.*$/,'');
   return r;
@@ -403,7 +405,7 @@ export function sessionFor(base, week){
   const conv = it => { if(String(it.id).startsWith('cali:')){ const r = resolveCali(it); return r ? {...r, sets: Math.min(5, it.sets + (round > 1 ? 1 : 0)), rest: snapRest(it.rest || 90)} : it; }
     const id = w === 0 && round === 1 ? it.id : pick(it.id, w === 0 ? 3 : w, used, round); if(w === 0 && round === 1) used.add(it.id);
     const sets = Math.min(5, it.sets + style.sets + (round > 1 ? 1 : 0));
-    const reps = fitReps(id, style.reps(String(it.reps)), w);
+    const reps = id === it.id ? style.reps(String(it.reps)) : fitReps(id, style.reps(String(it.reps)), w);   // only re-fit the reps when the exercise was swapped
     return {...it, id, sets, reps, rest: snapRest((it.rest||60) * (style.rest||1))}; };
   const ex = base.ex.map(b => b.ss ? {ss: b.ss.map(conv)} : conv(b));
   return {...base, ex, week, round, style: style.name, styleNote: style.note + (round > 1 ? ` Round ${round}: one extra set to step it up.` : ''), tempo: !!style.tempo};
