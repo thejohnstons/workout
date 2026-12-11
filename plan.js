@@ -395,6 +395,8 @@ export const CALI = {
 let CALI_STATE = {levels:{}, bar:false};
 export function setCaliState(levels, equip){ CALI_STATE = {levels: levels || {}, bar: !!(equip && equip.bar)}; }
 export function caliLevel(skill){ const c = CALI[skill]; if(!c) return null; const i = Math.max(0, Math.min(c.levels.length - 1, +(CALI_STATE.levels[skill] || 0))); return {...c.levels[i], index:i, count:c.levels.length}; }
+// For lists (e.g. the program sheet): a "cali:<skill>" item shown as the exercise at your level
+export const resolveItem = it => String(it.id).startsWith('cali:') ? (resolveCali(it) || it) : it;
 function resolveCali(it){
   const skill = it.id.slice(5), lv = caliLevel(skill);
   if(!lv) return null;
