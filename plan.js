@@ -564,13 +564,17 @@ export const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 /* ---------- Default schedule ---------- */
 export const DEFAULT_SCHEDULE = {A:0, B:2, C:4, D:3, run:5, runOpt:1, deep:[3,6]}; // Mon lower, Wed upper, Fri full, Sat key run, Tue optional run, deep stretch Thu + Sun
 
+/* Weeks she chose not to count ("carry on next week from where I left off") are held:
+   the week after a held week repeats the same program week instead of moving on. */
+const heldBefore = (state, from, date) => ((state && state.holdWeeks) || []).filter(w => w >= monday(from) && w < monday(date)).length;
+export const isHeld = (state, date) => ((state && state.holdWeeks) || []).includes(monday(date));
 export function programWeek(state, date){
   if(!state || !state.programStart) return 1;
-  return Math.floor((parse(monday(date)) - parse(monday(state.programStart))) / 6048e5) + 1;
+  return Math.floor((parse(monday(date)) - parse(monday(state.programStart))) / 6048e5) + 1 - heldBefore(state, state.programStart, date);
 }
 export function runWeek(state, date){
   if(!state || !state.runStart) return 1;
-  return Math.max(1, Math.floor((parse(monday(date)) - parse(monday(state.runStart))) / 6048e5) + 1);
+  return Math.max(1, Math.floor((parse(monday(date)) - parse(monday(state.runStart))) / 6048e5) + 1 - heldBefore(state, state.runStart, date));
 }
 
 /* What's planned on a date: a list of {key, kind, title, session?} */
@@ -585,6 +589,9 @@ export function planFor(state, date, opts={}){
     const it = planForDefault(state, from, opts).find(x => x.key === key);
     if(it) out.push({...it, movedFrom: from});
   }
+  // A rest-and-recovery week also clears anything moved onto its rest days
+  const pw = opts.periodWeek && opts.periodWeek.week === monday(date) ? opts.periodWeek : null;
+  if(pw && pw.mode==='rest' && date >= pw.from) return out.filter(x => x.kind==='stretch' || x.extra);
   return out;
 }
 function planForDefault(state, date, opts={}){
@@ -592,17 +599,21 @@ function planForDefault(state, date, opts={}){
   const d = dow(date), out = [], p = program(state && state.program);
   const wk = programWeek(state, date), inProgram = state && state.program && wk >= 1 && wk <= p.weeks;
   const pw = opts.periodWeek && opts.periodWeek.week === monday(date) ? opts.periodWeek : null;
+  const resting = !!(pw && pw.mode==='rest' && date >= pw.from);   // "extra rest and recovery": no workouts or runs, stretches only
   ['A','B','C'].forEach(slot => {
-    if(s[slot] !== d || !inProgram) return;
+    if(s[slot] !== d || !inProgram || resting) return;
     const pausedFrom = pw && pw.mode==='pause' && date >= pw.from;
     if(pausedFrom) out.push({key:'str-'+slot, kind:'strength', slot, title:PERIOD_SESSION.title, session:PERIOD_SESSION, period:true});
     else out.push({key:'str-'+slot, kind:'strength', slot, title:p.days[slot].title, session: p.weeksData ? explicitSession(p, slot, wk) : sessionFor(p.days[slot], wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
   });
   // An optional 4th workout (e.g. Evolve's Full Body), on its own day; skipped in a paused week
-  if(p.days.D && inProgram && s.D === d && !(pw && pw.mode==='pause' && date >= pw.from))
+  if(p.days.D && inProgram && s.D === d && !resting && !(pw && pw.mode==='pause' && date >= pw.from))
     out.push({key:'str-D', kind:'strength', slot:'D', optional:true, title:p.days.D.title, session: p.weeksData ? explicitSession(p, 'D', wk) : sessionFor(p.days.D, wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
-  if(state && state.runStart && s.run === d){ const rw = runWeek(state, date); if(rw <= RUN_PLAN.length) out.push({key:'run', kind:'run', title:'Run', km:RUN_PLAN[rw-1], week:rw}); }
-  if(state && state.runStart && s.runOpt === d) out.push({key:'runopt', kind:'run', optional:true, title:'Easy run (optional)', km:3});
+  // Extra easy runs she added for one week ("Add an easy run this week")
+  (((state && state.extraRuns) || {})[monday(date)] || []).filter(r => r.date === date).forEach(r =>
+    out.push({key:'xrun-'+r.id, kind:'run', extra:true, title: r.mins ? `Easy run · ${r.mins} min` : 'Easy run · by feel', mins:r.mins||0}));
+  if(state && state.runStart && s.run === d && !resting){ const rw = runWeek(state, date); if(rw <= RUN_PLAN.length) out.push({key:'run', kind:'run', title:'Run', km:RUN_PLAN[rw-1], week:rw}); }
+  if(state && state.runStart && s.runOpt === d && !resting) out.push({key:'runopt', kind:'run', optional:true, title:'Easy run (optional)', km:3});
   if((s.deep||[]).includes(d)) out.push({key:'deep', kind:'stretch', routine:'deep', title:'Deep Stretch'});
   out.push({key:'night', kind:'stretch', routine:'night', title:'Stretch', night:true});
   return out;

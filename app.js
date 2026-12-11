@@ -101,7 +101,7 @@ const sessionIds = sess => (sess.ex||[]).flatMap(b => (b.ss||[b]).map(i=>i.id));
 const metaSave = patch => F.patch('~move_meta', 'state', patch);
 const isDone = (date, key) => logs.find(l => l.date===date && l.planKey===key);
 const thisWeek = () => P.monday(TODAY());
-const periodWeek = (date=TODAY()) => cycleOn() ? (pweeks[P.monday(date)] || null) : null;
+const periodWeek = (date=TODAY()) => { const w = pweeks[P.monday(date)] || null; return w && (cycleOn() || w.any) ? w : null; };   // 'any': chosen from "Need an easier week?", not tied to the cycle
 function lastSets(exId){
   const ls = logs.filter(l => l.sets && l.sets[exId] && l.sets[exId].length).sort((a,b)=> (b.at||0)-(a.at||0));
   return ls.length ? ls[0].sets[exId] : null;
@@ -197,7 +197,8 @@ function renderToday(){
   html += `<h1>${h<12?'Good morning':h<17?'Good afternoon':'Good evening'}${first?', '+esc(first):''}! 👋</h1>
     <p class="sub">${S.program && wk>=1 && wk<=p.weeks ? `Week ${wk} of ${esc(p.name)}` : 'No program running'}${rw && rw<=P.RUN_PLAN.length ? ` · run week ${rw} of ${P.RUN_PLAN.length}` : ''}</p>
     ${missedCardHTML()}
-    <div class="row" style="margin-bottom:12px">${cycleChip()}${pw && pw.mode!=='none' ? `<button class="chip" id="pwChange" type="button" style="border:0">${pw.mode==='pause'?'🛋️ Paused':'🌸 Gentle'} this week · change</button>` : ''}</div>`;
+    <div class="row" style="margin-bottom:12px">${cycleChip()}${pw && pw.mode!=='none' ? `<button class="chip" id="pwChange" type="button" style="border:0">${pw.mode==='pause'?'🛋️ Paused':pw.mode==='rest'?'😴 Rest and recovery':'🌸 Gentle'} this week${P.isHeld(S, date)?' · doesn’t count':''} · change</button>` : ''}</div>
+    ${S.program || S.runStart ? `<div class="row" style="gap:8px;margin:-4px 0 12px"><button class="chip" type="button" data-addrun="1" style="border:0">🏃‍♀️ Add an easy run this week</button>${pw && pw.mode!=='none' ? '' : '<button class="chip" type="button" data-easier="1" style="border:0">😮‍💨 Need an easier week?</button>'}</div>` : ''}`;
   // week strip
   const mon = P.monday(date);
   html += `<div class="card"><div class="week">${P.DAY_NAMES.map((dn,i) => { const d = P.addDays(mon,i), pl = P.planFor(S, d, {periodWeek:periodWeek(d)}).filter(x=>!x.night && !x.optional);
@@ -221,6 +222,10 @@ function renderToday(){
                ${weekOthers(date).length ? `<button class="link" type="button" data-weekpick="1" style="border:0;background:none;padding:10px 0 0;font-weight:700;color:inherit;display:block">🔀 Do a different workout from this week ›</button>` : ''}
                ${x.period ? '' : `<button class="link" type="button" data-anyfor="${x.key}" style="border:0;background:none;padding:6px 0 0;font-weight:700;color:inherit">🔄 Not feeling it? Pick another workout ›</button>`}`}
         ${!d && P.program(S.program).restNote ? `<p class="note" style="margin:10px 0 0">💛 ${esc(P.program(S.program).restNote)}</p>` : ''}</div>`;
+    } else if(x.kind==='run' && x.extra){
+      html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">Extra run · just this week</p><p class="big">${x.mins ? x.mins+' min easy' : 'Easy, by feel'}</p><p class="muted" style="margin:0 0 10px">${x.mins ? 'Slow and chatty. Walk breaks are welcome.' : 'No time or distance to hit. Run, walk, stop when you’ve had enough.'}</p>
+        ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ ${esc(P.eventTitle(d))}</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
+            : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button><button class="btn soft" type="button" data-xrundel="${x.key.slice(5)}">Remove</button></div>`}</div>`;
     } else if(x.kind==='run'){
       const next = nextRunKm(), note = P.RUN_NOTES[(x.week||1)-1];
       html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">Run · week ${x.week}</p><p class="big">${next.km} km easy</p><p class="muted" style="margin:0 0 10px">${esc(next.why || note || 'Chatty pace. Walk breaks are welcome.')}</p>
@@ -318,6 +323,10 @@ document.addEventListener('click', async e => {
   if(t.id==='logOwn') return manualSheet();
   if(t.id==='browseCh') return challengesSheet();
   if(t.id==='pwChange') return feelingSheet(periodWeek().from || TODAY());
+  if(d.easier) return feelingSheet(TODAY(), true);
+  if(d.addrun) return addRunSheet();
+  if(d.xrundel){ const wk = P.monday(TODAY()), all = {...(S.extraRuns||{})}; all[wk] = (all[wk]||[]).filter(r => r.id !== d.xrundel); if(!all[wk].length) delete all[wk];
+    S.extraRuns = all; metaSave({extraRuns:all}); render(); return toast('Run removed'); }
   if(t.id==='openSettings') return settingsSheet();
   if(d.undo){ const l = logs.find(x=>x.id===d.undo); if(l) await removeLog(l); return; }
   if(d.quick){ const x = P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i=>i.key===d.quick); if(x) saveLog({kind:x.kind, title:x.title, planKey:x.key, quick:true, program:x.program, week:x.week}); toast('Nice work! ✓'); return; }
@@ -723,23 +732,25 @@ function drawStretch(){
 
 /* ---------- Runs ---------- */
 function startRun(key){
-  const opt = key==='runopt', km = opt ? 3 : nextRunKm().km, pace = local.get('pace', 8); // minutes per km
-  const runMins = Math.round(km*pace);
-  const phases = [{n:'Warm-up walk', secs:300, clip:"Let's start with a five-minute warm-up walk."}, {n:'Run', secs:runMins*60, clip:'Start running. Nice and easy.', run:1}, {n:'Cool-down walk', secs:300, clip:'Time for your cool-down walk.'}];
-  PL = {kind:'run', key, km, phases, p:0, started:Date.now(), phaseStart:Date.now(), runSecs:0, x:{title:'Run'}, steps:phases, i:0, said:{}};
+  const xr = key.startsWith('xrun-') ? P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i => i.key === key) : null;
+  const opt = key==='runopt', km = xr ? 0 : opt ? 3 : nextRunKm().km, pace = local.get('pace', 8); // minutes per km
+  const runMins = xr ? (xr.mins || 0) : Math.round(km*pace);
+  const phases = [{n:'Warm-up walk', secs:300, clip:"Let's start with a five-minute warm-up walk."}, {n:'Run', secs:runMins*60, clip: xr ? 'Start running. Slow and easy, go by feel.' : 'Start running. Nice and easy.', run:1}, {n:'Cool-down walk', secs:300, clip:'Time for your cool-down walk.'}];
+  PL = {kind:'run', key, km, easy:!!xr, easyMins:runMins, phases, p:0, started:Date.now(), phaseStart:Date.now(), runSecs:0, x:{title:'Run'}, steps:phases, i:0, said:{}};
   openPlayer(); say(phases[0].clip); drawRun();
 }
 function drawRun(){
   clearInterval(plTimer);
   const ph = PL.phases[PL.p]; if(!ph){ PL.finished = true; say('Run complete. How did your knee feel today?'); return runLogSheet(PL.key, Math.round(PL.runSecs/60)); }
   PL.i = PL.p;
-  $('#player').innerHTML = `<div class="in">${header(`Run · ${PL.km} km`)}<div class="now c-lime"><span class="kicker">${esc(ph.n)}</span><p class="name">${ph.run ? `${PL.km} km easy` : esc(ph.n)}</p><div class="clock" id="clk">0:00</div><p class="muted" style="text-align:center;margin:0" id="sub"></p>
+  $('#player').innerHTML = `<div class="in">${header(PL.easy ? 'Easy run' : `Run · ${PL.km} km`)}<div class="now c-lime"><span class="kicker">${esc(ph.n)}</span><p class="name">${ph.run ? (PL.easy ? (PL.easyMins ? PL.easyMins+' min easy' : 'Easy, by feel') : `${PL.km} km easy`) : esc(ph.n)}</p><div class="clock" id="clk">0:00</div><p class="muted" style="text-align:center;margin:0" id="sub"></p>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="next" type="button">${ph.run?'I’ve finished running':'Skip'}</button></div></div>
     <p class="note" style="margin-top:12px">Keep the screen on for voice cues. With the phone locked in a pocket, cues may not play, but the time is still counted when you come back.</p></div>`;
   const tick = () => {
     const el = (Date.now()-PL.phaseStart)/1000, left = ph.secs-el;
     $('#clk').textContent = fmt(ph.run ? el : Math.max(0,left));
-    if(ph.run){ PL.runSecs = el; $('#sub').textContent = `Planned about ${Math.round(ph.secs/60)} min · chatty pace`;
+    if(ph.run && PL.easy && !ph.secs){ PL.runSecs = el; $('#sub').textContent = 'No target today · tap when you’ve had enough'; }
+    else if(ph.run){ PL.runSecs = el; $('#sub').textContent = `Planned about ${Math.round(ph.secs/60)} min · chatty pace`;
       const frac = el/ph.secs; if(frac>=.5 && !PL.said.half){ PL.said.half=1; say("Halfway. You're doing so well."); } if(frac>=.9 && !PL.said.near){ PL.said.near=1; say('Nearly there. Keep going.'); }
       if(el>=ph.secs && !PL.said.end){ PL.said.end=1; toast('That’s your planned distance! Tap when you’ve finished.'); } }
     else { $('#sub').textContent = 'left'; if(left<=0) nextPhase(); }
@@ -966,11 +977,40 @@ function editCycleSheet(id){
     body.querySelector('#ec-del').onclick = async () => { if(confirm('Delete this period?')){ await F.remove('~move_cycle', p.id); closeSheet(); toast('Deleted'); } };
   });
 }
-function feelingSheet(from){
-  openSheet('How are you feeling today?', `<p class="muted" style="margin-top:0">Your choice only changes the rest of this week. Next Monday carries on with the next week of your program, with no catch-up.</p>
-    <div class="stack">${[['none','💪','Keep going','Stay on your program as normal'],['gentle','🌸','Gentler version','Same program, lighter: fewer sets and no jumping'],['pause','🛋️','Pause this week','Gentle movement sessions replace the rest of this week']].map(([k,e,t,s])=>`<button class="card" type="button" data-mode="${k}" style="border:0;text-align:left;display:flex;gap:12px;align-items:center"><span style="font-size:26px">${e}</span><span><b style="display:block;font-size:16px">${t}</b><span class="note">${s}</span></span></button>`).join('')}</div>`, body => {
-    body.onclick = async e => { const b = e.target.closest('[data-mode]'); if(!b) return; const wk = P.monday(from);
-      await F.put('~move_periodweek', {id:wk, week:wk, mode:b.dataset.mode, from}); closeSheet(); toast(b.dataset.mode==='none' ? 'Keep going! 💪' : b.dataset.mode==='gentle' ? 'Gentler week set 🌸' : 'This week is paused. Rest well 🛋️'); };
+function feelingSheet(from, any){
+  const wk0 = P.monday(from), held = P.isHeld(S, from), cur = pweeks[wk0];
+  any = any || !!(cur && cur.any);
+  openSheet('How are you feeling this week?', `<p class="muted" style="margin-top:0">Your choice only changes the rest of this week, from today.</p>
+    <label class="chkl" style="display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font-weight:600"><input type="checkbox" id="pwHold" ${held || !cur ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px"> <span>Don’t count this week<span class="note" style="display:block;font-weight:400">Next Monday picks up where I left off, instead of moving on to the next week.</span></span></label>
+    <div class="stack">${[['none','💪','Keep going','Stay on your program as normal'],['gentle','🌸','Gentler version','Same program, lighter: fewer sets and no jumping'],['pause','🛋️','Gentle movement only','Gentle movement sessions replace the rest of this week'],['rest','😴','Extra rest and recovery','No workouts or runs for the rest of this week, just stretches']].map(([k,e,t,s])=>`<button class="card" type="button" data-mode="${k}" style="border:0;text-align:left;display:flex;gap:12px;align-items:center"><span style="font-size:26px">${e}</span><span><b style="display:block;font-size:16px">${t}</b><span class="note">${s}</span></span></button>`).join('')}</div>`, body => {
+    body.onclick = async e => { const b = e.target.closest('[data-mode]'); if(!b) return; const wk = P.monday(from), mode = b.dataset.mode;
+      const hold = mode !== 'none' && body.querySelector('#pwHold').checked;
+      setHold(wk, hold);
+      await F.put('~move_periodweek', {id:wk, week:wk, mode, from, ...(any ? {any:true} : {})}); closeSheet();
+      toast(mode==='none' ? 'Keep going! 💪' : mode==='gentle' ? 'Gentler week set 🌸' : mode==='rest' ? 'Rest up this week 😴' + (hold ? ' Your program waits for you.' : '') : 'Gentle week set. Rest well 🛋️'); };
+  });
+}
+
+// Hold a week (it doesn't count towards the program), or stop holding it
+function setHold(wk, on){ const hs = new Set(S.holdWeeks || []); if(on) hs.add(wk); else hs.delete(wk); const holdWeeks = [...hs].sort(); if(holdWeeks.join() === (S.holdWeeks||[]).join()) return; S.holdWeeks = holdWeeks; metaSave({holdWeeks}); }
+/* ---------- Add an easy run this week ---------- */
+function addRunSheet(){
+  const t = TODAY(), mon = P.monday(t), days = [...Array(7)].map((_,i)=>P.addDays(mon,i)).filter(d => d >= t);
+  let pick = {date:t, mins:0};
+  openSheet('Add an easy run this week', `<p class="muted" style="margin-top:0">A slow, easy run, just for this week. It doesn’t change your running plan.</p>
+    <p class="l">Which day?</p><div class="chips" role="group" aria-label="Day">${days.map((d,i)=>`<button class="chip" type="button" data-rd="${d}" aria-pressed="${i===0}">${d===t?'Today':P.DAY_NAMES[P.dow(d)]+' '+P.parse(d).getDate()}</button>`).join('')}</div>
+    <p class="l">How long?</p><div class="chips" role="group" aria-label="How long">${[[0,'Untimed, go by feel'],[20,'20 min easy'],[30,'30 min easy']].map(([m,l],i)=>`<button class="chip" type="button" data-rm="${m}" aria-pressed="${i===0}">${l}</button>`).join('')}</div>
+    <div class="card" style="margin-top:16px"><b>Make this run its own week?</b><p class="note" style="margin:4px 0 10px">Your workouts come off for the rest of this week, and next Monday your program picks up where you left off.</p>
+      <div class="stack"><button class="btn wide" type="button" id="arOwn">Yes, just the run this week</button><button class="btn soft wide" type="button" id="arAdd">No, add it to my week</button></div></div>`, body => {
+    body.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => { pick.date = b.dataset.rd; body.querySelectorAll('[data-rd]').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); });
+    body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { pick.mins = +b.dataset.rm; body.querySelectorAll('[data-rm]').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); });
+    const add = async own => {
+      const all = {...(S.extraRuns||{})}; all[mon] = [...(all[mon]||[]), {id:F.uid('r'), date:pick.date, mins:pick.mins}];
+      S.extraRuns = all; metaSave({extraRuns:all});
+      if(own){ setHold(mon, true); await F.put('~move_periodweek', {id:mon, week:mon, mode:'rest', from:t, any:true}); }
+      closeSheet(); render(); toast(own ? 'Just the run this week 🏃‍♀️ Your program waits for you.' : 'Easy run added 🏃‍♀️');
+    };
+    body.querySelector('#arOwn').onclick = () => add(true); body.querySelector('#arAdd').onclick = () => add(false);
   });
 }
 
