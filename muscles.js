@@ -4,6 +4,7 @@
    front-and-back body drawing that highlights them.
    ===================================================================== */
 
+import { HYROX_WORKS, GYM_WORKS } from './hyrox.js';
 export const NAMES = {
   chest:'Chest', shoulders:'Shoulders', reardelts:'Rear shoulders', biceps:'Biceps', triceps:'Triceps', forearms:'Forearms',
   abs:'Abs', obliques:'Obliques', traps:'Upper back', lats:'Lats', lowerback:'Lower back',
@@ -58,6 +59,7 @@ export const WORKS = {
   kbrow:[['lats','traps'],['biceps']], kbpress:[['shoulders','triceps'],['abs']], skip:[['calves'],['shoulders','quads']], bandrow:[['lats','traps'],['biceps']], bandkick:[['glutes'],['hamstrings']], bandsquat:[['quads','glutes'],['adductors']]
 };
 
+Object.assign(WORKS, HYROX_WORKS, GYM_WORKS);
 export function worked(ids){
   const main = new Set(), sup = new Set();
   ids.forEach(id => { const w = WORKS[id]; if(!w) return; w[0].forEach(m=>main.add(m)); w[1].forEach(m=>sup.add(m)); });

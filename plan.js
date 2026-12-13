@@ -1,5 +1,7 @@
 import { IMPORTED_EX, IMPORTED_GEAR, IMPORTED_PROGRAMS } from './imported.js';
 import { EVOLVE_EX, EVOLVE_GEAR, EVOLVE_PROGRAMS } from './evolve.js';
+import { HYROX_EX, HYROX_GEAR, HYROX_PROGRAMS, HYROX_WARM, HYROX_COOL, GYM_EX, GYM_GEAR, gymSession, DIVISIONS } from './hyrox.js';
+export { DIVISIONS };
 /* =====================================================================
    Move well: plan.js
    Programs, exercises, stretches, finishers, the 10 km running plan,
@@ -150,15 +152,16 @@ export const GEAR = {
 /* How the reps read on screen: "10 per side", "16 total, alternating (8 per side)", "30 s each side". */
 export function repsLabel(id, reps){
   const r = String(reps), ex = EX[id] || {}, m = r.match(/(\d+)(?:\s*-\s*(\d+))?/), num = m ? (m[2] ? `${m[1]}–${m[2]}` : m[1]) : r;
+  if(/\d\s*(km|m)\b/.test(r)) return r;   // a distance: "1 km", "40 m"
   if(/\d\s*s\b/.test(r)) return /each/.test(r) ? `${num} s each side` : `${num} s`;
   if(/each/.test(r)) return `${num} per side${ex.alt ? ', alternating' : ''}`;
   if(ex.alt){ const half = m && !m[2] ? ` (${Math.round(+m[1]/2)} per side)` : ''; return `${num} total, alternating${half}`; }
   if(ex.side) return `${num} per side`;
   return `${num} reps`;
 }
-Object.assign(GEAR, IMPORTED_GEAR, EVOLVE_GEAR);
+Object.assign(GEAR, IMPORTED_GEAR, EVOLVE_GEAR, HYROX_GEAR, GYM_GEAR);
 export const gear = id => GEAR[id] || (EX[id] && EX[id].w ? 'Dumbbells' : 'Bodyweight');
-Object.assign(EX, IMPORTED_EX, EVOLVE_EX);
+Object.assign(EX, IMPORTED_EX, EVOLVE_EX, HYROX_EX, GYM_EX);
 export const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
 
 /* ---------- Building blocks ---------- */
@@ -302,14 +305,18 @@ export const PROGRAMS = [
    C:{title:'Full Body & Core', warm:'core', ex:[ E('goblet',3,'10',45), E('lateral',2,'12',45), E('deadbug',2,'10 each',30), E('plank',2,'30 s',30) ]}
   }}
 ];
-PROGRAMS.push(...IMPORTED_PROGRAMS, ...EVOLVE_PROGRAMS);
+PROGRAMS.push(...IMPORTED_PROGRAMS, ...EVOLVE_PROGRAMS, ...HYROX_PROGRAMS);
 export const program = id => PROGRAMS.find(p=>p.id===id) || PROGRAMS[0];
 /* Imported programs set out every week themselves (no automatic swaps): weeks 1–4, then
    the cycle repeats with the program's own advice for the next round. */
 export function explicitSession(p, slot, week){
-  const w = ((week-1) % 4) + 1, round = Math.floor((week-1) / 4) + 1, wd = p.weeksData[String(w)] || p.weeksData[w], d = wd.days[slot];
-  const prog = p.progression || {};
-  return {...d, warm: d.coolType || 'custom', week, round, style: wd.phase + ' week', styleNote: (prog['week_'+w] || '') + (round > 1 && prog.after_cycle ? ` Round ${round}: ${prog.after_cycle}` : ''), tempo:false};
+  // Cycles through however many weeks the program sets out (4 for most, 12 for HYROX Race Prep), then repeats as round 2, 3…
+  const n = Object.keys(p.weeksData).length, w = ((week-1) % n) + 1, round = Math.floor((week-1) / n) + 1, wd = p.weeksData[String(w)] || p.weeksData[w], d = wd.days[slot];
+  const prog = p.progression || {}, bump = p.roundBump && round > 1;
+  const conv = it => { const r = resolveItem(it); return bump && it.id !== 'hx_run' ? {...r, sets: Math.min(5, r.sets + 1)} : r; };
+  const ex = d.ex.map(b => b.ss ? {ss: b.ss.map(conv)} : conv(b));
+  const note = [prog['week_'+w] || '', d.note || '', round > 1 && prog.after_cycle ? `Round ${round}: ${prog.after_cycle}` : ''].filter(Boolean).join(' ');
+  return {...d, ex, warm: d.coolType || 'custom', week, round, style: wd.phase + ' week', styleNote: note, tempo:false, noSkill: !!(p.noSkill || d.noSkill)};
 }
 
 /* ---------- Variety ----------
@@ -507,13 +514,15 @@ export const WARM_POOL = {
   lower:['squat','bridge','hydrant','bandwalk','clam','donkey','birddog','bandsquat','m_hipcars','m_kneewall','m_9090','m_deepsq'],
   upper:['pullapart','kpushup','birddog','deadbug','bandrow','plank','halo','climber','m_shcars','m_openbook','m_wallslide','m_catcow'],
   full:['jacks','squat','birddog','deadbug','skip','knees','bridge','climber','m_wgs','m_hipcars','m_9090','m_catcow'],
-  core:['birddog','deadbug','bridge','plank','heeltap','sideplank','flutter']
+  core:['birddog','deadbug','bridge','plank','heeltap','sideplank','flutter'],
+  hyrox:HYROX_WARM
 };
 export const COOL_POOL = {
   lower:['quad','ham','fig4','lowlunge','pigeon','butterfly','frog','calfs','fold','twist'],
   upper:['chestst','thread','neck','catcow','sidebend','sphinx','dog','twist','child'],
   full:['ham','quad','chestst','fig4','thread','lowlunge','fold','catcow','dog','sidebend'],
-  core:['sphinx','twist','catcow','sidebend','butterfly','dog','frog']
+  core:['sphinx','twist','catcow','sidebend','butterfly','dog','frog'],
+  hyrox:HYROX_COOL
 };
 const COOL_FINAL = ['child','happy','butterfly','twist','child','sphinx'];
 const COOL_SECS = {neck:30, child:45, happy:40, sphinx:40};
@@ -583,6 +592,11 @@ export function runWeek(state, date){
 /* Moves for one week only: state.moves[monday] = {"key@fromDate": "toDate"}.
    Your default days stay the plan; a move only changes that week. */
 export function planFor(state, date, opts={}){
+  const gym = state && state.gymDays && state.gymDays[date];
+  const out = planForRaw(state, date, opts);
+  return gym ? out.map(x => x.kind === 'strength' && String(x.program || '').startsWith('hyrox') && x.session && !x.period ? {...x, session: gymSession(x.session, x.program, x.week, state.hyroxDivision), gym:true} : x) : out;
+}
+function planForRaw(state, date, opts={}){
   const moves = (state.moves || {})[monday(date)] || {};
   const out = planForDefault(state, date, opts).filter(x => !moves[x.key + '@' + date]);
   for(const [k, to] of Object.entries(moves)){
