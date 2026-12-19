@@ -1,5 +1,6 @@
 import { IMPORTED_EX, IMPORTED_GEAR, IMPORTED_PROGRAMS } from './imported.js';
 import { EVOLVE_EX, EVOLVE_GEAR, EVOLVE_PROGRAMS } from './evolve.js';
+import { KB_EX, KB_GEAR, KB_PROGRAMS, KB_CHALLENGES } from './kettlebell.js';
 import { HYROX_EX, HYROX_GEAR, HYROX_PROGRAMS, HYROX_WARM, HYROX_COOL, GYM_EX, GYM_GEAR, gymSession, DIVISIONS } from './hyrox.js';
 export { DIVISIONS };
 /* =====================================================================
@@ -105,6 +106,13 @@ export const EX = {
   kbrow:{n:'Kettlebell single-arm rows',v:'Single-arm rows.',q:'kettlebell single arm row',w:1,side:1},
   kbpress:{n:'Kettlebell single-arm press',v:'Shoulder press.',q:'kettlebell single arm overhead press',w:1,side:1},
   skip:{n:'Skipping',q:'jump rope basics',low:'knees'},
+  /* Skipping rope variations (no rope? do the same footwork without it) */
+  rope_alt:{n:'Skipping: running step',v:'Running step skips.',q:'jump rope alternate foot step',low:'knees'},
+  rope_side:{n:'Skipping: side to side',v:'Side to side skips.',q:'jump rope side to side',low:'jacks'},
+  rope_boxer:{n:'Skipping: boxer skip',v:'Boxer skips.',q:'jump rope boxer skip',low:'calf'},
+  rope_knees:{n:'Skipping: high knees',v:'High knee skips.',q:'jump rope high knees',low:'knees'},
+  rope_fb:{n:'Skipping: forward and back',v:'Forward and back skips.',q:'jump rope forward backward',low:'calf'},
+  rope_slow:{n:'Skipping: easy bounce',v:'Easy skipping.',q:'jump rope basic bounce beginner',low:'calf'},
   bandrow:{n:'Band rows',q:'resistance band row',},
   bandkick:{n:'Banded kickbacks',v:'Donkey kicks.',q:'banded glute kickback',side:1},
   bandsquat:{n:'Banded squats',v:'Squats.',q:'banded squat booty band'},
@@ -144,7 +152,7 @@ export const GEAR = {
   chest:'Dumbbells + bench (or the floor)', fly:'Dumbbells + bench (or the floor)', pushup:'Bodyweight', kpushup:'Bodyweight', curl:'Dumbbells', hammer:'Dumbbells',
   kickback:'Dumbbells', dips:'Bench', overhead:'One dumbbell', pullapart:'Long band',
   kbswing:'8 kg kettlebell', kbdeadlift:'8 kg kettlebell', kbgoblet:'8 kg kettlebell', halo:'8 kg kettlebell', kbrow:'8 kg kettlebell + bench', kbpress:'8 kg kettlebell',
-  skip:'Skipping rope', bandrow:'Long band', bandkick:'Booty band', bandsquat:'Booty band',
+  skip:'Skipping rope', rope_alt:'Skipping rope', rope_side:'Skipping rope', rope_boxer:'Skipping rope', rope_knees:'Skipping rope', rope_fb:'Skipping rope', rope_slow:'Skipping rope', bandrow:'Long band', bandkick:'Booty band', bandsquat:'Booty band',
   copenhagen:'Bench', slcalf:'One dumbbell (hold the wall or bench)', tibraise:'Bodyweight (a wall)', latlunge:'One dumbbell', cossack:'Bodyweight (a dumbbell to make it harder)',
   stepdown:'Bench', airplane:'Bodyweight (hold the bench)', suitcase:'One heavy dumbbell', pallof:'Long band (anchored)', bearplank:'Bodyweight', hollow:'Bodyweight',
   getup:'8 kg kettlebell', windmill:'8 kg kettlebell', zpress:'Dumbbells', cuban:'Light dumbbells', frogpump:'Bodyweight (a dumbbell to make it harder)', sideabd:'Booty band', bridgemarch:'Bodyweight'
@@ -159,9 +167,9 @@ export function repsLabel(id, reps){
   if(ex.side) return `${num} per side`;
   return `${num} reps`;
 }
-Object.assign(GEAR, IMPORTED_GEAR, EVOLVE_GEAR, HYROX_GEAR, GYM_GEAR);
+Object.assign(GEAR, IMPORTED_GEAR, EVOLVE_GEAR, HYROX_GEAR, GYM_GEAR, KB_GEAR);
 export const gear = id => GEAR[id] || (EX[id] && EX[id].w ? 'Dumbbells' : 'Bodyweight');
-Object.assign(EX, IMPORTED_EX, EVOLVE_EX, HYROX_EX, GYM_EX);
+Object.assign(EX, IMPORTED_EX, EVOLVE_EX, HYROX_EX, GYM_EX, KB_EX);
 export const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
 
 /* ---------- Building blocks ---------- */
@@ -305,7 +313,7 @@ export const PROGRAMS = [
    C:{title:'Full Body & Core', warm:'core', ex:[ E('goblet',3,'10',45), E('lateral',2,'12',45), E('deadbug',2,'10 each',30), E('plank',2,'30 s',30) ]}
   }}
 ];
-PROGRAMS.push(...IMPORTED_PROGRAMS, ...EVOLVE_PROGRAMS, ...HYROX_PROGRAMS);
+PROGRAMS.push(...IMPORTED_PROGRAMS, ...EVOLVE_PROGRAMS, ...HYROX_PROGRAMS, ...KB_PROGRAMS);
 export const program = id => PROGRAMS.find(p=>p.id===id) || PROGRAMS[0];
 /* Imported programs set out every week themselves (no automatic swaps): weeks 1–4, then
    the cycle repeats with the program's own advice for the next round. */
@@ -314,7 +322,7 @@ export function explicitSession(p, slot, week){
   const n = Object.keys(p.weeksData).length, w = ((week-1) % n) + 1, round = Math.floor((week-1) / n) + 1, wd = p.weeksData[String(w)] || p.weeksData[w], d = wd.days[slot];
   const prog = p.progression || {}, bump = p.roundBump && round > 1;
   const conv = it => { const r = resolveItem(it); return bump && it.id !== 'hx_run' ? {...r, sets: Math.min(5, r.sets + 1)} : r; };
-  const ex = d.ex.map(b => b.ss ? {ss: b.ss.map(conv)} : conv(b));
+  const ex = d.ex.map(b => b.ss ? {...b, ss: b.ss.map(conv)} : conv(b));   // keeps EMOM blocks and part headings
   const note = [prog['week_'+w] || '', d.note || '', round > 1 && prog.after_cycle ? `Round ${round}: ${prog.after_cycle}` : ''].filter(Boolean).join(' ');
   return {...d, ex, warm: d.coolType || 'custom', week, round, style: wd.phase + ' week', styleNote: note, tempo:false, noSkill: !!(p.noSkill || d.noSkill)};
 }
@@ -431,9 +439,12 @@ export const FINISHERS = [
   {id:'glutes', e:'🍑', name:'Glute Finisher', mins:[10], on:40, off:20, moves:['donkey','hydrant','bridge','clam','bandwalk','slbridge'], c:'lilac'},
   {id:'arms', e:'💪', name:'Arms & Shoulders', mins:[10], on:40, off:20, moves:['curl','lateral','kickback','press','halo','hammer','front','bandrow'], c:'sky'},
   {id:'hiit', e:'⚡', name:'Quick HIIT', mins:[5,10], on:30, off:15, moves:['skip','kbswing','jacks','squatjump','climber','knees','skater','modburpee'], c:'lime', jumpy:1},
-  {id:'mobility', e:'🧘‍♀️', name:'Core & Mobility', mins:[10], on:45, off:15, moves:['birddog','deadbug','sideplank','bridge','plank'], c:'mint'}
+  {id:'mobility', e:'🧘‍♀️', name:'Core & Mobility', mins:[10], on:45, off:15, moves:['birddog','deadbug','sideplank','bridge','plank'], c:'mint'},
+  {id:'rope', e:'🪢', name:'Rope Burner', mins:[5,10], on:40, off:20, moves:['rope_slow','rope_alt','rope_side','rope_boxer','rope_knees','rope_fb'], c:'peach', jumpy:1, gear:'Skipping rope'},
+  {id:'ropetabata', e:'⏱️', name:'Rope Tabata', mins:[4,8], on:20, off:10, moves:['skip','rope_alt','rope_knees','rope_boxer'], c:'sky', jumpy:1, gear:'Skipping rope'},
+  {id:'ropemix', e:'🪢', name:'Rope + Strength', mins:[10,15], on:40, off:20, moves:['skip','squat','rope_alt','pushup','rope_side','rlunge','rope_boxer','plank'], c:'lime', jumpy:1, gear:'Skipping rope and a mat'}
 ];
-export const FINISHER_CLIP = {abs:"Let's do your abs burner.", glutes:"Let's do your glute finisher.", arms:"Let's do your arms and shoulders finisher.", hiit:"Let's do a quick HIIT finisher.", mobility:"Let's do your core and mobility finisher."};
+export const FINISHER_CLIP = {abs:"Let's do your abs burner.", rope:"Let's do your rope burner.", ropetabata:"Let's do your rope tabata.", ropemix:"Let's do your rope and strength finisher.", glutes:"Let's do your glute finisher.", arms:"Let's do your arms and shoulders finisher.", hiit:"Let's do a quick HIIT finisher.", mobility:"Let's do your core and mobility finisher."};
 // Builds the timed list for a finisher of a given length (each side counts as one interval)
 export function finisherIntervals(f, mins){
   const out = []; let t = 0, i = 0; const total = mins*60;
@@ -560,8 +571,12 @@ export const CHALLENGES = [
   {id:'toes30', e:'🦵', name:'30-day touch your toes', days:30, target:()=>'The “Hamstrings and calves” quick stretch (7 min)', blurb:'Daily hamstring work: most people notice a difference within a few weeks.', flex:1},
   {id:'hips21', e:'🦋', name:'21-day open hips', days:21, target:()=>'The “Hip opener” quick stretch (8 min)', blurb:'Looser hips for running, squats and sitting on the floor with the kids.', flex:1},
   {id:'splits30', e:'🤸‍♀️', name:'30-day splits progress', days:30, target:d=>d%7===6 ? 'Rest day: gentle stretch only' : 'The “Splits prep” quick stretch (10 min)', blurb:'Work towards your splits, never into pain. Full splits usually take months, so this is about progress.', flex:1},
-  {id:'back14', e:'🌙', name:'14-day happy back', days:14, target:()=>'The “Lower back relief” quick stretch (7 min)', blurb:'A few minutes a day for a looser back.', flex:1}
+  {id:'back14', e:'🌙', name:'14-day happy back', days:14, target:()=>'The “Lower back relief” quick stretch (7 min)', blurb:'A few minutes a day for a looser back.', flex:1},
+  {id:'rope7', e:'🪢', name:'7-day skipping starter', days:7, target:d=>`${3+d} × 1 minute of skipping, 30 s rest between`, blurb:'New to the rope (or coming back)? Short bursts, a little more each day.', rope:1},
+  {id:'rope30', e:'🪢', name:'30-day skipping challenge', days:30, target:d=>d%7===6 ? 'Rest day: calf stretch only' : `${Math.min(2+Math.floor(d/3),10)} minutes of skipping in total (break it up as you need)`, blurb:'From 2 minutes to 10 over a month, with a rest day each week.', rope:1},
+  {id:'rope1000', e:'🔢', name:'1,000 skips a day for 7 days', days:7, target:()=>'1,000 skips, in as many sets as you like', blurb:'A fun one once you’re comfortable on the rope: about 10 minutes a day.', rope:1}
 ];
+CHALLENGES.push(...KB_CHALLENGES);
 
 /* ---------- Dates (weeks run Monday to Sunday) ---------- */
 const pad = n => String(n).padStart(2,'0');
@@ -624,7 +639,7 @@ function planForDefault(state, date, opts={}){
   });
   // An optional 4th workout (e.g. Evolve's Full Body), on its own day; skipped in a paused week
   if(p.days.D && inProgram && s.D === d && !resting && !(pw && pw.mode==='pause' && date >= pw.from))
-    out.push({key:'str-D', kind:'strength', slot:'D', optional:true, title:p.days.D.title, session: p.weeksData ? explicitSession(p, 'D', wk) : sessionFor(p.days.D, wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
+    out.push({key:'str-D', kind:'strength', slot:'D', optional:!p.fourDays, title:p.days.D.title, session: p.weeksData ? explicitSession(p, 'D', wk) : sessionFor(p.days.D, wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
   // Extra easy runs she added for one week ("Add an easy run this week")
   (((state && state.extraRuns) || {})[monday(date)] || []).filter(r => r.date === date).forEach(r =>
     out.push({key:'xrun-'+r.id, kind:'run', extra:true, title: r.mins ? `Easy run · ${r.mins} min` : 'Easy run · by feel', mins:r.mins||0}));

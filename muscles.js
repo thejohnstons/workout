@@ -56,7 +56,7 @@ export const WORKS = {
   bearplank:[['abs','shoulders'],['quads']], hollow:[['abs'],['obliques']], getup:[['shoulders','abs'],['glutes','obliques']], windmill:[['obliques','shoulders'],['hamstrings','glutes']],
   zpress:[['shoulders','triceps'],['abs']], cuban:[['reardelts','shoulders'],[]], frogpump:[['glutes'],['adductors']], sideabd:[['glutes'],[]], bridgemarch:[['glutes','hamstrings'],['abs']],
   kbswing:[['glutes','hamstrings'],['lowerback','shoulders']], kbdeadlift:[['hamstrings','glutes'],['lowerback']], kbgoblet:[['quads','glutes'],['abs']], halo:[['shoulders'],['abs']],
-  kbrow:[['lats','traps'],['biceps']], kbpress:[['shoulders','triceps'],['abs']], skip:[['calves'],['shoulders','quads']], bandrow:[['lats','traps'],['biceps']], bandkick:[['glutes'],['hamstrings']], bandsquat:[['quads','glutes'],['adductors']]
+  kbrow:[['lats','traps'],['biceps']], kbpress:[['shoulders','triceps'],['abs']], skip:[['calves'],['shoulders','quads']], rope_alt:[['calves'],['quads','shoulders']], rope_side:[['calves'],['adductors','shoulders']], rope_boxer:[['calves'],['shoulders','quads']], rope_knees:[['quads','calves'],['abs','shoulders']], rope_fb:[['calves'],['quads','shoulders']], rope_slow:[['calves'],['shoulders']], bandrow:[['lats','traps'],['biceps']], bandkick:[['glutes'],['hamstrings']], bandsquat:[['quads','glutes'],['adductors']]
 };
 
 Object.assign(WORKS, HYROX_WORKS, GYM_WORKS);
