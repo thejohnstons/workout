@@ -560,6 +560,22 @@ export function routineSecs(r){ return r.list.reduce((a,[id,s])=>a + s*(STRETCH[
 /* ---------- 10 km running plan: one key run a week, plus an optional easy run ---------- */
 export const RUN_PLAN = [4.0,4.5,5.0,4.5,5.5,6.0,6.5,5.5,7.0,7.5,8.0,7.0,9.0,10.0];
 export const RUN_NOTES = {3:'Step-back week: a little shorter so your body can catch up.',7:'Step-back week.',11:'Step-back week.',13:'Race week! Your 10 km. 🎉'};
+/* Running plans (more added 19 Dec 2026). One key run a week; notes are by week index (0 = week 1).
+   The knee check still decides whether the next run grows. */
+export const RUN_PROGRAMS = [
+  {id:'10k', name:'Road to 10 km', e:'🏃‍♀️', blurb:'14 weeks from about 4 km to 10 km, with step-back weeks.', km:RUN_PLAN, notes:RUN_NOTES},
+  {id:'back5', name:'Back to 5 km', e:'🌱', blurb:'8 gentle weeks from 2 km to 5 km. Great after a break, an injury or a baby. Run/walk is welcome.', km:[2,2.5,3,2.5,3.5,4,4.5,5],
+    notes:{0:'Run/walk is perfect: try 2 minutes running, 1 minute walking.',1:'Still fine to run/walk. Stretch the running bits a little.',3:'Step-back week.',7:'Your 5 km! 🎉'}},
+  {id:'steady5', name:'Comfy 5 km', e:'☀️', blurb:'6 weeks to make 5 km feel easy, with a few gentle pick-ups and a time trial at the end.', km:[4,5,5,4,5,5],
+    notes:{0:'Easy and chatty.',1:'Near the end, add 4 pick-ups: 20 seconds a little quicker, then easy again.',2:'Same as last week: 4 short pick-ups near the end.',3:'Step-back week: nice and easy.',4:'6 pick-ups this time.',5:'Time trial: run 5 km at a steady, strong effort and see your time. 🎉'}},
+  {id:'keep10', name:'Keep my 10 km', e:'🔁', blurb:'8 weeks to keep 10 km in your legs without always running it.', km:[6,7,8,6,8,9,10,7],
+    notes:{3:'Step-back week.',6:'The full 10 km. 🎉',7:'Easy week. Repeat the plan whenever you like.'}},
+  {id:'half', name:'Road to a half marathon', e:'🏅', blurb:'16 weeks from 8 km to 21.1 km. Start once 10 km feels comfy. If your knee complains, stay at the same distance.', km:[8,9,10,8,11,12,13,10,14,15,16,12,17,19,14,21.1],
+    notes:{3:'Step-back week.',7:'Step-back week.',11:'Step-back week.',14:'Taper week: shorter, so you’re fresh.',15:'Race week! Your half marathon. 🎉'}}
+];
+export const runProgram = state => RUN_PROGRAMS.find(r => r.id === (state && state.runProg)) || RUN_PROGRAMS[0];
+export const runPlan = state => runProgram(state).km;
+export const runNotes = state => runProgram(state).notes;
 
 /* ---------- Challenges ---------- */
 export const CHALLENGES = [
@@ -643,7 +659,7 @@ function planForDefault(state, date, opts={}){
   // Extra easy runs she added for one week ("Add an easy run this week")
   (((state && state.extraRuns) || {})[monday(date)] || []).filter(r => r.date === date).forEach(r =>
     out.push({key:'xrun-'+r.id, kind:'run', extra:true, title: r.mins ? `Easy run · ${r.mins} min` : 'Easy run · by feel', mins:r.mins||0}));
-  if(state && state.runStart && s.run === d && !resting){ const rw = runWeek(state, date); if(rw <= RUN_PLAN.length) out.push({key:'run', kind:'run', title:'Run', km:RUN_PLAN[rw-1], week:rw}); }
+  if(state && state.runStart && s.run === d && !resting){ const rw = runWeek(state, date), rp = runPlan(state); if(rw <= rp.length) out.push({key:'run', kind:'run', title:'Run', km:rp[rw-1], week:rw}); }
   if(state && state.runStart && s.runOpt === d && !resting) out.push({key:'runopt', kind:'run', optional:true, title:'Easy run (optional)', km:3});
   if((s.deep||[]).includes(d)) out.push({key:'deep', kind:'stretch', routine:'deep', title:'Deep Stretch'});
   out.push({key:'night', kind:'stretch', routine:'night', title:'Stretch', night:true});

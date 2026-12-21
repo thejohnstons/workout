@@ -196,7 +196,7 @@ function renderToday(){
   let html = '';
   if(pending && S.calendarId) html += `<div class="banner"><span>📅 ${pending} workout${pending>1?'s':''} waiting to go in your Exercise calendar.</span><button class="btn" id="syncNow" type="button">Add now</button></div>`;
   html += `<h1>${h<12?'Good morning':h<17?'Good afternoon':'Good evening'}${first?', '+esc(first):''}! 👋</h1>
-    <p class="sub">${S.program && wk>=1 && wk<=p.weeks ? `Week ${wk} of ${esc(p.name)}` : 'No program running'}${rw && rw<=P.RUN_PLAN.length ? ` · run week ${rw} of ${P.RUN_PLAN.length}` : ''}</p>
+    <p class="sub">${S.program && wk>=1 && wk<=p.weeks ? `Week ${wk} of ${esc(p.name)}` : 'No program running'}${rw && rw<=P.runPlan(S).length ? ` · run week ${rw} of ${P.runPlan(S).length}` : ''}</p>
     ${missedCardHTML()}
     <div class="row" style="margin-bottom:12px">${cycleChip()}${pw && pw.mode!=='none' ? `<button class="chip" id="pwChange" type="button" style="border:0">${pw.mode==='pause'?'🛋️ Paused':pw.mode==='rest'?'😴 Rest and recovery':'🌸 Gentle'} this week${P.isHeld(S, date)?' · doesn’t count':''} · change</button>` : ''}</div>
     ${S.program || S.runStart ? `<div class="row" style="gap:8px;margin:-4px 0 12px"><button class="chip" type="button" data-addrun="1" style="border:0">🏃‍♀️ Add an easy run this week</button>${pw && pw.mode!=='none' ? '' : '<button class="chip" type="button" data-easier="1" style="border:0">😮‍💨 Need an easier week?</button>'}</div>` : ''}`;
@@ -228,7 +228,7 @@ function renderToday(){
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ ${esc(P.eventTitle(d))}</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
             : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button><button class="btn soft" type="button" data-xrundel="${x.key.slice(5)}">Remove</button></div>`}</div>`;
     } else if(x.kind==='run'){
-      const next = nextRunKm(), note = P.RUN_NOTES[(x.week||1)-1];
+      const next = nextRunKm(), note = P.runNotes(S)[(x.week||1)-1];
       html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">Run · week ${x.week}</p><p class="big">${next.km} km easy</p><p class="muted" style="margin:0 0 10px">${esc(next.why || note || 'Chatty pace. Walk breaks are welcome.')}</p>${d ? '' : '<p class="note heattip" style="margin:-4px 0 10px;color:var(--ink)"></p>'}
         ${d ? `<div class="row"><span class="chip" style="background:var(--btn);color:var(--btnInk)">✓ ${esc(P.eventTitle(d))}</span><button class="btn soft" type="button" data-undo="${d.id}">Undo</button></div>`
             : `<div class="row"><button class="btn" type="button" data-run="${x.key}">▶ Start run</button><button class="btn soft" type="button" data-logrun="${x.key}">Log a run</button><button class="btn soft" type="button" data-more="${x.key}" aria-label="More options for the run">⋯ More</button></div>
@@ -241,6 +241,8 @@ function renderToday(){
     }
   });
   if(S.program && !off && !main.some(x=>x.kind==='strength')) html += `<div class="card" style="margin-top:12px"><p class="kicker muted">Rest day</p><p style="margin:4px 0 0">No strength session today. Enjoy it! 🌿 Feel like moving anyway? Try a finisher or log something below.</p><div class="row" style="margin-top:10px"><button class="btn soft" type="button" data-anyfor="rest">🔄 Pick any workout</button><button class="btn soft" type="button" data-skip="${date}">⏸ Taking time off?</button></div></div>`;
+  const actCh = Object.entries(S.challenges||{}).filter(([id,c]) => c && !c.done && P.CHALLENGES.some(x => x.id === id));
+  if(actCh.length) html += `<div class="card" style="margin-top:12px"><p class="kicker muted" style="margin:0 0 2px">Your challenge${actCh.length>1?'s':''} 🏆</p>${actCh.map(([id,c]) => challengeRow(id,c)).join('')}</div>`;
   if(testDue() && !logs.some(l=>l.date===date && l.kind==='test')) html += `<div class="tint c-lime" style="margin-top:12px"><p class="kicker">${tests.length ? 'Every 6 weeks' : 'Your starting point'}</p><p class="big">🏆 Fitness test day</p><p class="muted">Eight quick tests, about 25 minutes${tests.length ? ', to see how far you’ve come since '+esc(tests[tests.length-1].date) : ''}.</p><div class="row"><button class="btn" type="button" data-starttest="1">▶ Start the tests</button></div></div>`;
   const todays = logs.filter(l => l.date===date).sort((a,b)=>(a.at||0)-(b.at||0));
   if(todays.length) html += `<div class="card" style="margin-top:12px"><p class="kicker muted" style="margin:0 0 4px">Done today 🎉</p>${todays.map(l=>`<div class="item" style="padding:8px 0"><span class="ic ${l.kind==='run'?'c-lime':l.kind==='stretch'?'c-lilac':l.kind==='finisher'?'c-peach':'c-pink'}" style="width:34px;height:34px;font-size:16px">${l.kind==='run'?'🏃‍♀️':l.kind==='stretch'?'🌿':l.kind==='finisher'?'🔥':isWalk(l)?walkIcon(l):l.manual?'✨':'💪'}</span><span><b style="font-size:15px">${esc(P.eventTitle(l))}</b>${l.mins||(isWalk(l)&&l.km)?`<span class="s">${[isWalk(l)&&l.km?l.km+' km':'', l.mins?l.mins+' min':''].filter(Boolean).join(' · ')}</span>`:''}</span><button class="btn soft" type="button" data-undo="${l.id}" aria-label="Remove ${esc(P.eventTitle(l))}">Remove</button></div>`).join('')}</div>`;
@@ -264,7 +266,7 @@ function renderToday(){
   // challenges
   const act = Object.entries(S.challenges||{}).filter(([id,c]) => c && !c.done);
   html += `<h2>Challenges <small><button class="link" style="border:0;background:none;padding:0" id="browseCh" type="button">Browse</button></small></h2>`;
-  html += act.length ? `<div class="card">${act.map(([id,c]) => challengeRow(id,c)).join('')}</div>` : `<p class="empty">No challenge running. Sprinkle one in whenever you like.</p>`;
+  html += act.length ? `<p class="empty">Your challenge${act.length>1?'s are':' is'} up the top, under today’s workout. ☝️</p>` : `<p class="empty">No challenge running. Sprinkle one in whenever you like.</p>`;
   $('#v-today').innerHTML = html;
   document.querySelectorAll('#v-today .heattip').forEach(heatTip);
   watchLink0();
@@ -305,8 +307,9 @@ function runExtrasHTML(){
     <div class="runx-i"><span class="runx-k">After</span><b>🌿 5-min cool-down</b><span class="s">Quads, calves, hips</span><div class="row" style="gap:6px;margin-top:8px">${coolDone ? '<span class="chip">✓ Done</span>' : `<button class="btn rx-go" type="button" data-stretch="post" data-key="post">Start</button>`}<a class="rx-yt" href="https://www.youtube.com/results?search_query=5+minute+cool+down+stretch+after+running" target="_blank" rel="noopener">YouTube ↗</a></div></div>
   </div>`;
 }
-function nextRunKm(){
-  const rw = Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length), planned = P.RUN_PLAN[rw-1];
+function nextRunKm(week){
+  const rw = Math.min(week || P.runWeek(S, TODAY()), P.runPlan(S).length), planned = P.runPlan(S)[rw-1];
+  if(week) return {km:planned};
   const runs = logs.filter(l => l.kind==='run' && l.planKey==='run').sort((a,b)=>(b.at||0)-(a.at||0));
   const last = runs[0];
   if(last && last.knee && last.knee!=='good' && last.km && planned > last.km) return {km:+last.km, why:`Your knee was ${last.knee==='sore'?'sore':'a bit niggly'} last run, so this one stays at ${last.km} km. 💛`};
@@ -315,10 +318,12 @@ function nextRunKm(){
 function challengeRow(id, c){
   const ch = P.CHALLENGES.find(x=>x.id===id); if(!ch) return '';
   if(ch.km){ const m = TODAY().slice(0,7), km = logs.filter(l => (l.kind==='run' || l.type==='walk' || l.type==='hike') && l.date.slice(0,7)===m).reduce((a,l)=>a+(+l.km||0),0);
-    return `<div class="item"><span class="ic c-lime">${ch.e}</span><span><b>${esc(ch.name)}</b><span class="s">${km.toFixed(1)} of ${ch.km} km</span><div class="prog" style="margin-top:6px"><i style="width:${Math.min(100,km/ch.km*100)}%"></i></div></span><button class="btn soft" type="button" data-chquit="${id}">Stop</button></div>`; }
+    return `<div class="item"><span class="ic c-lime">${ch.e}</span><span><b>${esc(ch.name)}</b><span class="s">${km.toFixed(1)} of ${ch.km} km</span><div class="prog" style="margin-top:6px"><i style="width:${Math.min(100,km/ch.km*100)}%"></i></div></span><button class="btn soft" type="button" data-chmanage="${id}" aria-label="Change or stop ${esc(ch.name)}" style="padding:8px 10px">⋯</button></div>`; }
   const dayN = Math.floor((P.parse(TODAY()) - P.parse(c.start))/864e5), ticked = (c.ticks||[]).includes(TODAY()), doneN = (c.ticks||[]).length;
+  const more = `<button class="btn soft" type="button" data-chmanage="${id}" aria-label="Change or stop ${esc(ch.name)}" style="padding:8px 10px">⋯</button>`;
+  if(dayN < 0) return `<div class="item"><span class="ic c-peach">${ch.e}</span><span><b>${esc(ch.name)}</b><span class="s">Starts ${P.DAY_NAMES[P.dow(c.start)]} ${P.parse(c.start).getDate()} ${F.MONTHS[P.parse(c.start).getMonth()].slice(0,3)} · day 1: ${esc(ch.target(0))}</span></span>${more}</div>`;
   if(dayN >= ch.days) return `<div class="item"><span class="ic c-peach">${ch.e}</span><span><b>${esc(ch.name)}</b><span class="s">Finished: ${doneN} of ${ch.days} days 🎉</span></span><button class="btn soft" type="button" data-chquit="${id}">Clear</button></div>`;
-  return `<div class="item"><span class="ic c-peach">${ch.e}</span><span><b>${esc(ch.name)} · day ${dayN+1}</b><span class="s">Today: ${esc(ch.target(dayN))}</span><div class="prog" style="margin-top:6px"><i style="width:${doneN/ch.days*100}%"></i></div></span>${ch.timer ? `<button class="btn soft" type="button" data-chtimer="${id}" aria-label="Open the timer" style="padding:8px 10px">⏱️</button>` : ''}<button class="tick" type="button" aria-pressed="${ticked}" aria-label="Done today" data-chtick="${id}">${ticked?'✓':''}</button></div>`;
+  return `<div class="item"><span class="ic c-peach">${ch.e}</span><span><b>${esc(ch.name)} · day ${dayN+1}</b><span class="s">Today: ${esc(ch.target(dayN))}</span><div class="prog" style="margin-top:6px"><i style="width:${doneN/ch.days*100}%"></i></div></span>${ch.timer ? `<button class="btn soft" type="button" data-chtimer="${id}" aria-label="Open the timer" style="padding:8px 10px">⏱️</button>` : ''}${more}<button class="tick" type="button" aria-pressed="${ticked}" aria-label="Done today" data-chtick="${id}">${ticked?'✓':''}</button></div>`;
 }
 
 /* clicks on Today and elsewhere */
@@ -343,10 +348,22 @@ document.addEventListener('click', async e => {
   if(d.xrundel){ const wk = P.monday(TODAY()), all = {...(S.extraRuns||{})}; all[wk] = (all[wk]||[]).filter(r => r.id !== d.xrundel); if(!all[wk].length) delete all[wk];
     S.extraRuns = all; metaSave({extraRuns:all}); render(); return toast('Run removed'); }
   if(t.id==='openSettings') return settingsSheet();
-  if(d.undo){ const l = logs.find(x=>x.id===d.undo); if(l) await removeLog(l); return; }
+  if(d.undo){ const l = logs.find(x=>x.id===d.undo); if(t.closest('#sheet')) closeSheet(); if(l) await removeLog(l); return; }
   if(d.quick){ const x = P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i=>i.key===d.quick); if(x) saveLog({kind:x.kind, title:x.title, planKey:x.key, quick:true, program:x.program, week:x.week}); toast('Nice work! ✓'); return; }
   if(d.start){ const x = P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i=>i.key===d.start); if(x) startStrength(x); return; }
   if(d.run){ return startRun(d.run); }
+  if(d.runwhere){ return runWhereSheet(); }
+  if(d.rweek){ return runWeekSheet(+d.rweek); }
+  if(d.rwgo){ closeSheet(); return startRun('run', +d.rwgo); }
+  if(d.rwlog){ closeSheet(); return setTimeout(() => runLogSheet('run', null, {week:+d.rwlog}), 250); }
+  if(d.rwset){ closeSheet(); return setRunWeek(+d.rwset); }
+  if(d.runprog){ return runStartSheet(d.runprog); }
+  if(d.runstop){ if(!t.dataset.sure){ t.dataset.sure = 1; t.textContent = 'Tap again to stop'; return; }
+    const hist = (S.runHistory||[]).slice(); hist.push({id:P.runProgram(S).id, start:S.runStart, end:TODAY()});
+    await metaSave({runStart:null, runHistory:hist}); toast('Running plan stopped. Your runs are all still saved.'); return; }
+  if(d.chmanage){ return challengeManageSheet(d.chmanage); }
+  if(d.chday){ const [id, day] = d.chday.split('|'), c = {...(S.challenges||{})[id]}; c.start = day; c.ticks = (c.ticks||[]).filter(x => x >= day);
+    await metaSave({challenges:{...(S.challenges||{}), [id]:c}}); closeSheet(); toast(day === TODAY() ? 'Starts today! 🏆' : `Now starts ${P.DAY_NAMES[P.dow(day)]} ${P.parse(day).getDate()} 🏆`); return; }
   if(d.logrun){ return runLogSheet(d.logrun, null); }
   if(d.stretch){ return startStretch(d.stretch, d.key || null); }
   if(d.finisher){ return finisherSheet(d.finisher); }
@@ -367,8 +384,11 @@ document.addEventListener('click', async e => {
   if(d.mobsee){ return mobilitySheet(d.mobsee); }
   if(d.fin){ return finisherSheet('pick'); }
   if(d.chtick){ const c = {...(S.challenges||{})[d.chtick]}; const tk = new Set(c.ticks||[]); tk.has(TODAY()) ? tk.delete(TODAY()) : tk.add(TODAY()); c.ticks = [...tk]; await metaSave({challenges:{...(S.challenges||{}), [d.chtick]:c}}); return; }
-  if(d.chquit){ const all = {...(S.challenges||{})}; delete all[d.chquit]; await F.put('~move_meta', {...S, id:'state', challenges:all}); return; }
-  if(d.chjoin){ await metaSave({challenges:{...(S.challenges||{}), [d.chjoin]:{start:TODAY(), ticks:[]}}}); closeSheet(); toast('Challenge started! 🏆'); return; }
+  if(d.chquit){ if(t.dataset.confirm && !t.dataset.sure){ t.dataset.sure = 1; t.textContent = 'Tap again to stop'; return; }
+    const all = {...(S.challenges||{})}; delete all[d.chquit]; await F.put('~move_meta', {...S, id:'state', challenges:all}); closeSheet(); toast('Challenge stopped'); return; }
+  if(d.chjoin){ return challengeStartSheet(d.chjoin); }
+  if(d.chgo){ const [id, day] = d.chgo.split('|'); await metaSave({challenges:{...(S.challenges||{}), [id]:{start:day, ticks:[]}}}); closeSheet();
+    toast(day === TODAY() ? 'Challenge started! 🏆' : `Challenge starts ${P.DAY_NAMES[P.dow(day)]} ${P.parse(day).getDate()} 🏆`); return; }
   if(d.prog){ return programSheet(d.prog); }
   if(d.editcycle){ return editCycleSheet(d.editcycle); }
   if(d.metric){ return metricSheet(d.metric); }
@@ -930,17 +950,17 @@ function drawStretch(){
 }
 
 /* ---------- Runs ---------- */
-function startRun(key){
+function startRun(key, week){
   const xr = key.startsWith('xrun-') ? P.planFor(S, TODAY(), {periodWeek:periodWeek()}).find(i => i.key === key) : null;
-  const opt = key==='runopt', km = xr ? 0 : opt ? 3 : nextRunKm().km, pace = local.get('pace', 8); // minutes per km
+  const opt = key==='runopt', km = xr ? 0 : opt ? 3 : nextRunKm(week).km, pace = local.get('pace', 8); // minutes per km
   const runMins = xr ? (xr.mins || 0) : Math.round(km*pace);
   const phases = [{n:'Warm-up walk', secs:300, clip:"Let's start with a five-minute warm-up walk."}, {n:'Run', secs:runMins*60, clip: xr ? 'Start running. Slow and easy, go by feel.' : 'Start running. Nice and easy.', run:1}, {n:'Cool-down walk', secs:300, clip:'Time for your cool-down walk.'}];
-  PL = {kind:'run', key, km, easy:!!xr, easyMins:runMins, phases, p:0, started:Date.now(), phaseStart:Date.now(), runSecs:0, x:{title:'Run'}, steps:phases, i:0, said:{}};
+  PL = {kind:'run', key, km, runWeek: key==='run' ? (week || P.runWeek(S, TODAY())) : null, easy:!!xr, easyMins:runMins, phases, p:0, started:Date.now(), phaseStart:Date.now(), runSecs:0, x:{title:'Run'}, steps:phases, i:0, said:{}};
   openPlayer(); say(phases[0].clip); drawRun();
 }
 function drawRun(){
   clearInterval(plTimer);
-  const ph = PL.phases[PL.p]; if(!ph){ PL.finished = true; say('Run complete. How did your knee feel today?'); return runLogSheet(PL.key, Math.round(PL.runSecs/60)); }
+  const ph = PL.phases[PL.p]; if(!ph){ PL.finished = true; say('Run complete. How did your knee feel today?'); return runLogSheet(PL.key, Math.round(PL.runSecs/60), {week:PL.runWeek}); }
   PL.i = PL.p;
   $('#player').innerHTML = `<div class="in">${header(PL.easy ? 'Easy run' : `Run · ${PL.km} km`)}<div class="now c-lime"><span class="kicker">${esc(ph.n)}</span><p class="name">${ph.run ? (PL.easy ? (PL.easyMins ? PL.easyMins+' min easy' : 'Easy, by feel') : `${PL.km} km easy`) : esc(ph.n)}</p><div class="clock" id="clk">0:00</div><p class="muted" style="text-align:center;margin:0" id="sub"></p>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="next" type="button">${ph.run?'I’ve finished running':'Skip'}</button></div></div>
@@ -1026,7 +1046,8 @@ function runInsight(r, long){
 }
 function runLogSheet(key, mins, pre){
   pre = pre || {};
-  const planned = pre.km || (key==='runopt' ? 3 : key==='run' ? nextRunKm().km : '');
+  const rp = P.runPlan(S), curW = Math.min(P.runWeek(S, TODAY()), rp.length), wkDef = pre.week || curW;
+  const planned = pre.km || (key==='runopt' ? 3 : key==='run' ? nextRunKm(pre.week).km : '');
   const now = new Date(), dur = +(pre.mins || mins || 0), st = new Date(now.getTime() - dur*60e3);
   const startDef = pre.start || `${String(st.getHours()).padStart(2,'0')}:${String(st.getMinutes()).padStart(2,'0')}`;
   const html = `${pre.fromWatch ? '<p class="note" style="margin-top:0">⌚ From your Apple Watch. Check it looks right, then save.</p>' : ''}
@@ -1034,6 +1055,7 @@ function runLogSheet(key, mins, pre){
     <div><label class="l" for="rm">Time (minutes)</label><input class="f" id="rm" inputmode="decimal" value="${dur || ''}"></div>
     <div><label class="l" for="rd">Date</label><input class="f" id="rd" type="date" value="${pre.date || TODAY()}" max="${TODAY()}"></div>
     <div><label class="l" for="rs">Started at</label><input class="f" id="rs" type="time" value="${startDef}"></div></div>
+    ${key==='run' && S.runStart ? `<label class="l" for="rwk">Which week’s run is this?</label><select class="f" id="rwk">${rp.map((km,i) => `<option value="${i+1}" ${i+1===wkDef?'selected':''}>Week ${i+1}: ${km} km${i+1===curW?' (this week)':''}${runDoneWeek(i+1)?' ✓':''}</option>`).join('')}</select>` : ''}
     <label class="l" for="rh">Average heart rate (optional, from your watch)</label><input class="f" id="rh" inputmode="numeric" value="${pre.hr || ''}" placeholder="e.g. 152">
     <label class="l" id="rpl">How hard did it feel?</label><div class="chips" role="group" aria-labelledby="rpl">${RPE.map(([v,n]) => `<button class="chip" type="button" data-rpe="${v}" aria-pressed="${v===5}">${n}</button>`).join('')}</div>
     <label class="l" id="wl">Did you walk some of it?</label><div class="chips" role="group" aria-labelledby="wl"><button class="chip" type="button" data-walk="no" aria-pressed="true">Ran it all</button><button class="chip" type="button" data-walk="bit" aria-pressed="false">A few walk breaks</button><button class="chip" type="button" data-walk="lots" aria-pressed="false">Run/walk</button></div>
@@ -1055,7 +1077,8 @@ function runLogSheet(key, mins, pre){
       const date = body.querySelector('#rd').value || TODAY(), start = body.querySelector('#rs').value || null, hr = +body.querySelector('#rh').value || null;
       const wx = start ? await wxAt(date, start, m) : null, heat = wx ? heatPct(wx.t, wx.dp) : 0;
       const pace = km && m ? m / km : null, adjPace = pace ? Math.round(pace / (1 + heat/100) * 100) / 100 : null;
-      const log = {kind:'run', title:'Run', km, mins:m, knee, planKey: date===TODAY() ? (key||null) : null, date, start, rpe, walk, ...(hr ? {hr} : {}), ...(wx ? {wx, heat} : {}), ...(adjPace ? {adjPace} : {}), ...(pre.fromWatch ? {src:'watch'} : {})};
+      const rwSel = body.querySelector('#rwk'), rWeek = rwSel ? +rwSel.value : null;
+      const log = {kind:'run', title:'Run', km, mins:m, knee, planKey: key==='run' ? 'run' : date===TODAY() ? (key||null) : null, ...(rWeek ? {runWeek:rWeek, runProg:P.runProgram(S).id} : {}), date, start, rpe, walk, ...(hr ? {hr} : {}), ...(wx ? {wx, heat} : {}), ...(adjPace ? {adjPace} : {}), ...(pre.fromWatch ? {src:'watch'} : {})};
       const usual = usualPace(), hrs = logs.filter(l => l.kind==='run' && +l.hr > 0).map(l => +l.hr).sort((a,b) => a - b);
       saveLog(log);
       if(adjPace && walk !== 'lots') local.set('pace', Math.max(5, Math.min(12, adjPace)));   // her pace guess uses cool-weather pace, so a hot day doesn't slow it down
@@ -1254,20 +1277,71 @@ function programSheet(id){
    RUN
    ===================================================================== */
 function renderRun(){
-  let html = `<h1>Road to 10 km 🏃‍♀️</h1><p class="sub">One key run a week, building gently, plus an optional easy run. Your knee check decides whether the next run grows.</p>`;
-  if(!S.runStart){ html += `<div class="tint c-lime"><p class="big">Start the running plan</p><p class="muted">14 weeks from about 4 km to 10 km, with step-back weeks so your body can catch up.</p><button class="btn" id="runGo" type="button">Start this week</button></div>`; }
+  const rp = P.runPlan(S), prog = P.runProgram(S), goal = rp[rp.length-1];
+  let html = `<h1>${esc(prog.name)} ${prog.e}</h1><p class="sub">One key run a week, building gently, plus an optional easy run. Your knee check decides whether the next run grows.</p>`;
+  if(!S.runStart){ html += `<div class="tint c-lime"><p class="big">Start a running plan</p><p class="muted">Pick a plan below and choose when it starts.</p></div>`; }
   else {
-    const rw = P.runWeek(S, TODAY()), runs = logs.filter(l => l.kind==='run');
+    const rw = P.runWeek(S, TODAY()), runs = logs.filter(l => l.kind==='run'), cw = Math.min(rw, rp.length);
     const best = Math.max(0, ...runs.map(r=>+r.km||0), ...((IMP&&IMP.runs)||[]).map(r=>+r.km||0));
-    html += `<div class="tint c-lime"><p class="kicker">Week ${Math.min(rw,14)} of 14</p><p class="big">Next: ${nextRunKm().km} km</p><div class="prog" style="margin:8px 0"><i style="width:${Math.min(100,best/10*100)}%"></i></div><p class="muted" style="margin:0 0 10px">Longest run: ${best||0} km · ${Math.round(Math.min(100,best/10*100))}% of the way</p><div class="row"><button class="btn" type="button" data-run="run">▶ Start run</button><button class="btn soft" type="button" data-logrun="run">Log a run</button></div>${runExtrasHTML()}</div>`;
-    html += `<h2>The plan</h2><div class="card">${P.RUN_PLAN.map((km,i) => { const wkMon = P.addDays(P.monday(S.runStart), i*7), done = runs.find(r => r.planKey==='run' && P.monday(r.date)===wkMon);
-      return `<div class="item"><span class="ic ${done?'c-lime':''}" style="${done?'':'background:var(--line)'}">${done?'✓':i+1}</span><span><b>Week ${i+1}: ${km} km${i===13?' 🎉':''}</b><span class="s">${done ? esc(P.eventTitle(done)) : esc(P.RUN_NOTES[i]||'Easy, chatty pace')}</span></span><span class="note">${P.parse(wkMon).getDate()} ${F.MONTHS[P.parse(wkMon).getMonth()].slice(0,3)}</span></div>`; }).join('')}</div>`;
+    const doneN = rp.filter((_,i) => runDoneWeek(i+1)).length;
+    html += `<div class="tint c-lime"><p class="kicker">Week ${cw} of ${rp.length}${rw > rp.length ? ' · plan finished 🎉' : ''}</p><p class="big">Next: ${nextRunKm().km} km</p><div class="prog" style="margin:8px 0"><i style="width:${Math.round(doneN/rp.length*100)}%"></i></div><p class="muted" style="margin:0 0 10px">${doneN} of ${rp.length} weekly runs done · longest run ${best||0} km${best >= goal ? ' · goal reached! 🎉' : ` · goal ${goal} km`}</p><div class="row"><button class="btn" type="button" data-run="run">▶ Start run</button><button class="btn soft" type="button" data-logrun="run">Log a run</button><button class="btn soft" type="button" data-runwhere="1">📍 Change week</button></div>${runExtrasHTML()}</div>`;
+    html += `<h2>The plan <small>tap a week to do it, log it or jump to it</small></h2><div class="card">${rp.map((km,i) => { const done = runDoneWeek(i+1), cur = i+1===cw;
+      return `<button type="button" class="item" data-rweek="${i+1}" style="width:100%;text-align:left;background:${cur?'var(--soft, rgba(0,0,0,.04))':'none'};border:0;border-top:1px solid var(--line);font:inherit;color:inherit;cursor:pointer"><span class="ic ${done?'c-lime':''}" style="${done?'':'background:var(--line)'}">${done?'✓':i+1}</span><span><b>Week ${i+1}: ${km} km${i===rp.length-1?' 🎉':''}${cur?' · this week':''}</b><span class="s">${done ? esc(P.eventTitle(done)) + ' · ' + esc(done.date) : esc(P.runNotes(S)[i]||'Easy, chatty pace')}</span></span><span class="note" aria-hidden="true">›</span></button>`; }).join('')}</div>`;
   }
+  html += `<h2>Running plans</h2><div class="stack">${P.RUN_PROGRAMS.map(r => { const on = S.runStart && P.runProgram(S).id === r.id;
+    return `<div class="card"><div class="item" style="padding:0;border:0"><span class="ic c-lime">${r.e}</span><span><b>${esc(r.name)}</b><span class="s">${esc(r.blurb)} · ${r.km.length} weeks</span></span>${on ? '<span class="chip">Running</span>' : `<button class="btn soft" type="button" data-runprog="${r.id}">${S.runStart ? 'Switch' : 'Start'}</button>`}</div></div>`; }).join('')}</div>
+    ${S.runStart ? `<div class="row" style="margin-top:10px"><button class="btn soft" type="button" data-runprog="${P.runProgram(S).id}">↻ Restart this plan</button><button class="btn soft" type="button" data-runstop="1">Stop the running plan</button></div>` : ''}`;
   const recent = logs.filter(l=>l.kind==='run').sort((a,b)=>a.date<b.date?1:-1).slice(0,8);
-  html += `<h2>Recent runs</h2>${recent.length ? `<div class="card">${recent.map(r=>`<div class="item"><span class="ic c-lime">🏃‍♀️</span><span><b>${esc(P.eventTitle(r))}</b><span class="s">${esc(r.date)}${r.start ? ' · ' + esc(r.start) : ''} · knee ${r.knee==='good'?'😊':r.knee==='niggly'?'😐':r.knee==='sore'?'😣':'–'}${runInsight(r, true) ? '<br>' + esc(runInsight(r, true)) : ''}</span></span><button class="btn soft" type="button" data-undo="${r.id}">Remove</button></div>`).join('')}</div>` : '<p class="empty">No runs logged yet.</p>'}`;
+  html += `<h2>Recent runs</h2>${recent.length ? `<div class="card">${recent.map(r=>`<div class="item"><span class="ic c-lime">🏃‍♀️</span><span><b>${esc(P.eventTitle(r))}</b><span class="s">${esc(r.date)}${r.start ? ' · ' + esc(r.start) : ''}${r.runWeek ? ' · week ' + r.runWeek + ' run' : ''} · knee ${r.knee==='good'?'😊':r.knee==='niggly'?'😐':r.knee==='sore'?'😣':'–'}${runInsight(r, true) ? '<br>' + esc(runInsight(r, true)) : ''}</span></span><button class="btn soft" type="button" data-undo="${r.id}">Remove</button></div>`).join('')}</div>` : '<p class="empty">No runs logged yet.</p>'}`;
   if(!S.runStart) html += `<h2>Before and after any run</h2>${runExtrasHTML()}`;
   $('#v-run').innerHTML = html;
-  const g = $('#runGo'); if(g) g.onclick = async () => { await metaSave({runStart: thisWeek()}); toast('Running plan started! 🏃‍♀️'); };
+}
+/* Which run counts for plan week n: one saved against that week (and this plan),
+   or, for runs logged before weeks were saved, the key run in that calendar week. */
+function runDoneWeek(n){
+  if(!S.runStart) return null;
+  const pid = P.runProgram(S).id, runs = logs.filter(l => l.kind==='run');
+  const tagged = runs.find(r => r.runWeek === n && (r.runProg || '10k') === pid && r.date >= P.monday(S.runStart));
+  if(tagged) return tagged;
+  const wkMon = P.addDays(P.monday(S.runStart), (n-1)*7);
+  return runs.find(r => !r.runWeek && r.planKey==='run' && P.monday(r.date)===wkMon) || null;
+}
+// Jump to a week: moves the plan start so that week is this week (past ticks stay with their weeks)
+function setRunWeek(n){
+  const cur = P.runWeek(S, TODAY()), upd = {runStart: P.addDays(S.runStart, (cur - n) * 7)};
+  Object.assign(S, upd); metaSave(upd); render(); toast(`You’re on week ${n} now 🏃‍♀️`);
+}
+function runWeekSheet(n){
+  const rp = P.runPlan(S), done = runDoneWeek(n), cur = Math.min(P.runWeek(S, TODAY()), rp.length);
+  openSheet(`Week ${n}: ${rp[n-1]} km`, `<p class="muted" style="margin-top:0">${esc(P.runNotes(S)[n-1] || 'Easy, chatty pace. Walk breaks are welcome.')}</p>
+    ${done ? `<p class="note">✓ Done: ${esc(P.eventTitle(done))} on ${esc(done.date)}</p>` : ''}
+    <div class="stack"><button class="btn" type="button" data-rwgo="${n}">▶ Do this run now</button>
+    <button class="btn soft" type="button" data-rwlog="${n}">✓ Log it as done</button>
+    ${n !== cur ? `<button class="btn soft" type="button" data-rwset="${n}">📍 Make week ${n} my current week</button>` : '<p class="note">This is your current week.</p>'}
+    ${done ? `<button class="btn soft" type="button" data-undo="${done.id}">Untick this week (remove that run)</button>` : ''}</div>`);
+}
+function runWhereSheet(){
+  const rp = P.runPlan(S), cur = Math.min(P.runWeek(S, TODAY()), rp.length);
+  openSheet('Which week are you up to?', `<p class="muted" style="margin-top:0">Pick the week you want this week to be. Runs you’ve already done stay ticked on their own weeks.</p>
+    <div class="chips">${rp.map((km,i) => `<button class="chip" type="button" data-rwset="${i+1}" aria-pressed="${i+1===cur}">Week ${i+1} · ${km} km${runDoneWeek(i+1)?' ✓':''}</button>`).join('')}</div>`);
+}
+// Start (or switch to) a running plan on a chosen week, from the week you pick
+function runStartSheet(id){
+  const r = P.RUN_PROGRAMS.find(x => x.id === id), thisMon = thisWeek(), nextMon = P.addDays(thisMon, 7);
+  openSheet(`${r.e} ${r.name}`, `<p class="muted" style="margin-top:0">${esc(r.blurb)}</p>
+    <label class="l" id="rsw">When does it start?</label><div class="chips" role="group" aria-labelledby="rsw"><button class="chip" type="button" data-rsday="${thisMon}" aria-pressed="true">This week</button><button class="chip" type="button" data-rsday="${nextMon}" aria-pressed="false">Next week (${P.parse(nextMon).getDate()} ${F.MONTHS[P.parse(nextMon).getMonth()].slice(0,3)})</button></div>
+    <label class="l" for="rsd">Or pick a date</label><input class="f" id="rsd" type="date" min="${TODAY()}" value="">
+    <label class="l" for="rsk">Start at</label><select class="f" id="rsk">${r.km.map((km,i) => `<option value="${i+1}">Week ${i+1}: ${km} km</option>`).join('')}</select>
+    <p class="note">Weeks run Monday to Sunday, and your key run is on your usual run day (change it in ⚙️ Settings).</p>
+    <button class="btn wide" id="rsGo" type="button" style="margin-top:12px">Start ${esc(r.name)}</button>`, body => {
+    let day = thisMon;
+    body.querySelectorAll('[data-rsday]').forEach(c => c.onclick = () => { day = c.dataset.rsday; body.querySelector('#rsd').value = ''; body.querySelectorAll('[data-rsday]').forEach(x => x.setAttribute('aria-pressed', String(x===c))); });
+    body.querySelector('#rsd').onchange = e => { if(e.target.value){ day = P.monday(e.target.value); body.querySelectorAll('[data-rsday]').forEach(x => x.setAttribute('aria-pressed', 'false')); } };
+    body.querySelector('#rsGo').onclick = async () => { const wk = +body.querySelector('#rsk').value || 1;
+      const hist = (S.runHistory||[]).slice(); if(S.runStart) hist.push({id:P.runProgram(S).id, start:S.runStart, end:P.addDays(TODAY(), -1)});
+      await metaSave({runProg:id, runStart:P.addDays(day, -7 * (wk - 1)), runHistory:hist}); closeSheet();
+      toast(`${r.name} starts ${day === thisMon ? 'this week' : 'the week of ' + P.parse(day).getDate() + ' ' + F.MONTHS[P.parse(day).getMonth()].slice(0,3)}! 🏃‍♀️`); };
+  });
 }
 
 /* =====================================================================
@@ -2116,7 +2190,7 @@ function settingsSheet(){
     <h2>Where you’re up to</h2>
     <p class="note" style="margin-top:0">Missed a week, or want to jump ahead? Move your week here.</p>
     ${S.program ? `<div class="prrow"><span><b>${esc(p.name)}</b><span class="s">Week ${P.programWeek(S, TODAY())} of ${p.weeks}</span></span><span class="row" style="gap:6px"><button class="btn soft" type="button" data-shiftweek="program|7" style="padding:7px 11px" ${P.programWeek(S, TODAY()) <= 1 ? 'disabled' : ''}>− 1 week</button><button class="btn soft" type="button" data-shiftweek="program|-7" style="padding:7px 11px">+ 1 week</button></span></div>` : ''}
-    ${S.runStart ? `<div class="prrow"><span><b>Run plan</b><span class="s">Week ${Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length)} of ${P.RUN_PLAN.length} · ${P.RUN_PLAN[Math.min(P.runWeek(S, TODAY()), P.RUN_PLAN.length)-1]} km</span></span><span class="row" style="gap:6px"><button class="btn soft" type="button" data-shiftweek="run|7" style="padding:7px 11px" ${P.runWeek(S, TODAY()) <= 1 ? 'disabled' : ''}>− 1 week</button><button class="btn soft" type="button" data-shiftweek="run|-7" style="padding:7px 11px">+ 1 week</button></span></div>` : ''}
+    ${S.runStart ? `<div class="prrow"><span><b>Run plan</b><span class="s">Week ${Math.min(P.runWeek(S, TODAY()), P.runPlan(S).length)} of ${P.runPlan(S).length} · ${P.runPlan(S)[Math.min(P.runWeek(S, TODAY()), P.runPlan(S).length)-1]} km</span></span><span class="row" style="gap:6px"><button class="btn soft" type="button" data-shiftweek="run|7" style="padding:7px 11px" ${P.runWeek(S, TODAY()) <= 1 ? 'disabled' : ''}>− 1 week</button><button class="btn soft" type="button" data-shiftweek="run|-7" style="padding:7px 11px">+ 1 week</button></span></div>` : ''}
     <button class="btn wide" id="schSave" type="button" style="margin-top:14px">Save my week</button>
     <h2>Exercise calendar 📅</h2>
     ${!F.CAL_CLIENT_ID ? '<p class="note">Google isn’t set up yet.</p>' : !t ? `<p class="note">Connect Google so finished workouts go into your Exercise calendar as all-day events.</p><button class="btn" id="gConnect" type="button">Connect Google</button>`
@@ -2151,8 +2225,27 @@ function settingsSheet(){
       }catch(e){ cp.innerHTML = '<p class="note">Couldn’t load your calendars. Tap Connect again.</p>'; } }
   });
 }
+function dayChoices(){ const t = TODAY(), tm = P.addDays(t, 1), nm = P.addDays(P.monday(t), 7);
+  return [[t,'Today'],[tm,'Tomorrow'],...(nm !== tm ? [[nm,`Next Monday (${P.parse(nm).getDate()} ${F.MONTHS[P.parse(nm).getMonth()].slice(0,3)})`]] : [])]; }
+function challengeStartSheet(id){
+  const ch = P.CHALLENGES.find(x => x.id === id);
+  openSheet(`${ch.e} ${ch.name}`, `<p class="muted" style="margin-top:0">${esc(ch.blurb)}</p>
+    ${ch.km ? `<p class="note">This one counts every walk, hike and run this month, so it starts now.</p><button class="btn wide" type="button" data-chgo="${id}|${TODAY()}">Start</button>`
+    : `<label class="l">When do you want to start?</label><div class="stack">${dayChoices().map(([d,l]) => `<button class="btn ${d===TODAY()?'':'soft'}" type="button" data-chgo="${id}|${d}">${l}</button>`).join('')}</div>
+    <label class="l" for="chd">Or pick a date</label><div class="row"><input class="f" id="chd" type="date" min="${TODAY()}" style="flex:1"><button class="btn soft" type="button" id="chdGo">Start then</button></div>`}`,
+    body => { const b = body.querySelector('#chdGo'); if(b) b.onclick = e => { if(b.dataset.chgo) return; e.stopPropagation(); const v = body.querySelector('#chd').value; if(!v) return; b.dataset.chgo = id + '|' + v; b.click(); }; });
+}
+function challengeManageSheet(id){
+  const ch = P.CHALLENGES.find(x => x.id === id), c = (S.challenges||{})[id] || {}, doneN = (c.ticks||[]).length;
+  openSheet(`${ch.e} ${ch.name}`, `<p class="muted" style="margin-top:0">${ch.km ? 'Counts this month’s walks, hikes and runs.' : `Started ${esc(c.start)} · ${doneN} day${doneN===1?'':'s'} ticked`}</p>
+    ${ch.km ? '' : `<label class="l">Change the start day</label><div class="stack">${dayChoices().map(([d,l]) => `<button class="btn soft" type="button" data-chday="${id}|${d}">${d===TODAY() ? 'Restart from today' : l}</button>`).join('')}</div>
+    <label class="l" for="chm">Or pick a date (past or future)</label><div class="row"><input class="f" id="chm" type="date" value="${esc(c.start||'')}" style="flex:1"><button class="btn soft" type="button" id="chmGo">Use this date</button></div>
+    <p class="note">Ticks before the new start day are cleared.</p>`}
+    <button class="btn line wide" type="button" data-chquit="${id}" data-confirm="1" style="margin-top:14px">Stop this challenge</button>`,
+    body => { const b = body.querySelector('#chmGo'); if(b) b.onclick = e => { if(b.dataset.chday) return; e.stopPropagation(); const v = body.querySelector('#chm').value; if(!v) return; b.dataset.chday = id + '|' + v; b.click(); }; });
+}
 function challengesSheet(){
-  openSheet('Challenges 🏆', `<p class="muted" style="margin-top:0">Sprinkle one in alongside your program.</p><p class="note" style="margin-top:0">🪢 Skipping tips: good shoes, a soft surface (grass, a mat or wood, not concrete) and small, low hops on the balls of your feet. Stop if your knees, shins or pelvic floor complain.</p><p class="note" style="margin-top:0">🔔 Kettlebell tips: the swing is a hip hinge, not a squat. Flat back, snap the hips, let the bell float. Stop the set when form slips.</p><div class="stack">${P.CHALLENGES.map(c => { const on = (S.challenges||{})[c.id]; return `<div class="card"><div class="item" style="padding:0;border:0"><span class="ic c-peach">${c.e}</span><span><b>${esc(c.name)}</b><span class="s">${esc(c.blurb)}</span></span>${on ? '<span class="chip">Running</span>' : `<button class="btn" type="button" data-chjoin="${c.id}">Start</button>`}</div></div>`; }).join('')}</div>`);
+  openSheet('Challenges 🏆', `<p class="muted" style="margin-top:0">Sprinkle one in alongside your program.</p><p class="note" style="margin-top:0">🪢 Skipping tips: good shoes, a soft surface (grass, a mat or wood, not concrete) and small, low hops on the balls of your feet. Stop if your knees, shins or pelvic floor complain.</p><p class="note" style="margin-top:0">🔔 Kettlebell tips: the swing is a hip hinge, not a squat. Flat back, snap the hips, let the bell float. Stop the set when form slips.</p><div class="stack">${P.CHALLENGES.map(c => { const on = (S.challenges||{})[c.id]; return `<div class="card"><div class="item" style="padding:0;border:0"><span class="ic c-peach">${c.e}</span><span><b>${esc(c.name)}</b><span class="s">${esc(c.blurb)}</span></span>${on ? `<button class="btn soft" type="button" data-chmanage="${c.id}">Running · change</button>` : `<button class="btn" type="button" data-chjoin="${c.id}">Start</button>`}</div></div>`; }).join('')}</div>`);
 }
 
 /* ---------- Runs from the Apple Watch ----------
