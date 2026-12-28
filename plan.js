@@ -656,6 +656,7 @@ function planForDefault(state, date, opts={}){
   // An optional 4th workout (e.g. Evolve's Full Body), on its own day; skipped in a paused week
   if(p.days.D && inProgram && s.D === d && !resting && !(pw && pw.mode==='pause' && date >= pw.from))
     out.push({key:'str-D', kind:'strength', slot:'D', optional:!p.fourDays, title:p.days.D.title, session: p.weeksData ? explicitSession(p, 'D', wk) : sessionFor(p.days.D, wk), gentle: !!(pw && pw.mode==='gentle' && date >= pw.from), program:p.id, week:wk});
+  addonItems(state, date, d, s, out, p, wk, inProgram, resting, pw);
   // Extra easy runs she added for one week ("Add an easy run this week")
   (((state && state.extraRuns) || {})[monday(date)] || []).filter(r => r.date === date).forEach(r =>
     out.push({key:'xrun-'+r.id, kind:'run', extra:true, title: r.mins ? `Easy run · ${r.mins} min` : 'Easy run · by feel', mins:r.mins||0}));
@@ -664,6 +665,41 @@ function planForDefault(state, date, opts={}){
   if((s.deep||[]).includes(d)) out.push({key:'deep', kind:'stretch', routine:'deep', title:'Deep Stretch'});
   out.push({key:'night', kind:'stretch', routine:'night', title:'Stretch', night:true});
   return out;
+}
+
+
+/* ---------- A second program alongside the main one (asked 25 Dec 2026) ----------
+   state.addon = {id, start, mode:'after'|'days', days:{A:dow, B:dow, ...}}
+   'after': a short version (3 exercises, up to 3 sets) is added to the end of each main workout.
+   'days':  the second program's own workouts on the days chosen for them.
+   It keeps its own weeks, counted from its own start. */
+export function addonSlots(ap){ return ['A','B','C','D'].filter(k => ap.days[k] && (k !== 'D' || ap.fourDays)); }
+export function addonWeek(state, date){ const ad = state && state.addon; return ad && ad.start ? programWeek({...state, programStart:ad.start}, date) : 0; }
+export function addonShort(sess, ap){
+  const blocks = (sess.ex || []).filter(b => !b.emom && !b.total).slice(0, 3)
+    .map(b => b.ss ? {...b, ss:b.ss.map(i => ({...i, sets:Math.min(3, i.sets)}))} : {...b, sets:Math.min(3, b.sets)});
+  if(blocks.length) blocks[0] = {...blocks[0], head:`➕ ${ap.name}: ${sess.title}`};
+  return blocks;
+}
+const addonSession = (ap, slot, w) => ap.weeksData ? explicitSession(ap, slot, w) : sessionFor(ap.days[slot], w);
+function addonItems(state, date, d, s, out, p, wk, inProgram, resting, pw){
+  const ad = state && state.addon; if(!ad || !ad.id || !ad.start || resting) return;
+  const ap = PROGRAMS.find(q => q.id === ad.id); if(!ap || ap.id === p.id) return;
+  const aw = addonWeek(state, date); if(aw < 1 || aw > ap.weeks) return;
+  if(pw && pw.mode === 'pause' && date >= pw.from) return;
+  const slots = addonSlots(ap); if(!slots.length) return;
+  const gentle = !!(pw && pw.mode === 'gentle' && date >= pw.from);
+  if(ad.mode === 'days'){
+    slots.forEach(slot => { const day = (ad.days || {})[slot]; if(day !== d) return;
+      out.push({key:'add-'+slot, kind:'strength', slot, title:ap.days[slot].title, session:addonSession(ap, slot, aw), gentle, program:ap.id, week:aw, addon:true}); });
+    return;
+  }
+  // 'after': add the short version to each main workout today
+  if(!inProgram) return;
+  const mainSlots = ['A','B','C','D'].filter(k => p.days[k]);
+  out.forEach((x, n) => { if(x.kind !== 'strength' || x.period || x.program !== p.id) return;
+    const slot = slots[Math.max(0, mainSlots.indexOf(x.slot)) % slots.length], extra = addonSession(ap, slot, aw);
+    out[n] = {...x, session:{...x.session, ex:[...x.session.ex, ...addonShort(extra, ap)]}, addon:{id:ap.id, name:ap.name, e:ap.e, title:extra.title, week:aw}}; });
 }
 
 /* For the dashboard: the main thing planned today and whether it's done */
